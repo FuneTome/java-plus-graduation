@@ -1,8 +1,8 @@
 package ru.practicum.main.event.service.publicapi;
 
-import ru.practicum.main.event.dto.EventFullDto;
+import ru.practicum.dto.EventFullDto;
+import ru.practicum.dto.EventShortDto;
 import ru.practicum.main.event.dto.EventQueryParams;
-import ru.practicum.main.event.dto.EventShortDto;
 
 import java.util.List;
 

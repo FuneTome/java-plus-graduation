@@ -1,6 +1,11 @@
 package ru.practicum.main.review.model;
 
-import lombok.*;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.EqualsAndHashCode;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
 
 import java.io.Serializable;
 
@@ -11,7 +16,7 @@ import java.io.Serializable;
 @AllArgsConstructor
 @EqualsAndHashCode
 public class UserReviewId implements Serializable {
-    private Long rater;
-    private Long target;
-    private Long event;
+    private Long raterId;
+    private Long targetId;
+    private Long eventId;
 }

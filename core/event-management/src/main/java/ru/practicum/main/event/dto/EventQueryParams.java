@@ -2,7 +2,7 @@ package ru.practicum.main.event.dto;
 
 import lombok.Builder;
 import org.springframework.util.CollectionUtils;
-import ru.practicum.main.event.model.EventState;
+import ru.practicum.dto.EventState;
 
 import java.time.LocalDateTime;
 import java.util.List;

@@ -72,4 +72,12 @@ public class CategoryServiceImpl implements CategoryService {
                 .orElseThrow(() -> new NotFoundException("Категория с id = " + catId + " не найдена!"));
         return mapper.toCategoryDtoOut(category);
     }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<CategoryDto> getCategoriesByIds(List<Long> ids) {
+        return categoryRepository.findAllById(ids).stream()
+                .map(mapper::toCategoryDtoOut)
+                .collect(Collectors.toList());
+    }
 }

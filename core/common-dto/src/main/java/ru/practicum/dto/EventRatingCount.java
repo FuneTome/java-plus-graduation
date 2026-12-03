@@ -1,4 +1,4 @@
-package ru.practicum.main.event.dto;
+package ru.practicum.dto;
 
 public record EventRatingCount(Long eventId, Double rating) {
 }

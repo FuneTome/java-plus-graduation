@@ -8,7 +8,7 @@ import lombok.NoArgsConstructor;
 
 import java.time.LocalDateTime;
 
-import static ru.practicum.main.util.EwmConstants.DATE_TIME_FORMAT;
+import ru.practicum.dto.util.EwmConstants;
 
 @Data
 @Builder(toBuilder = true)

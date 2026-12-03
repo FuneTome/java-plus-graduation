@@ -7,9 +7,11 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
+import ru.practicum.dto.EventFullDto;
+import ru.practicum.dto.EventShortDto;
+import ru.practicum.dto.ParticipationRequestDto;
 import ru.practicum.main.event.dto.*;
 import ru.practicum.main.event.service.privateapi.EventServicePrivate;
-import ru.practicum.main.request.dto.ParticipationRequestDto;
 
 import java.util.List;
 

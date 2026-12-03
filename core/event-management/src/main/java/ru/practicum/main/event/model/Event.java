@@ -4,8 +4,7 @@ import jakarta.persistence.*;
 import lombok.*;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.proxy.HibernateProxy;
-import ru.practicum.main.category.model.Category;
-import ru.practicum.main.user.model.User;
+import ru.practicum.dto.EventState;
 
 import java.time.LocalDateTime;
 import java.util.Objects;
@@ -32,7 +31,7 @@ public class Event {
     @Column(name = "description", nullable = false, length = 7000)
     private String description;
 
-    @JoinColumn(name = "category_id", nullable = false)
+    @Column(name = "category_id", nullable = false)
     private Long category;
 
     @CreationTimestamp
@@ -42,7 +41,7 @@ public class Event {
     @Column(name = "event_date", nullable = false)
     private LocalDateTime eventDate;
 
-    @JoinColumn(name = "initiator_id", nullable = false)
+    @Column(name = "initiator_id", nullable = false)
     private Long initiator;
 
     @Embedded

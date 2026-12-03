@@ -1,15 +1,20 @@
 package ru.practicum.main.review.service;
 
+import feign.FeignException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import ru.practicum.main.event.model.Event;
-import ru.practicum.main.event.repository.EventRepository;
-import ru.practicum.main.event.service.EventStatsCollector;
+import ru.practicum.dto.EventInternalDto;
+import ru.practicum.dto.EventRatingCount;
+import ru.practicum.dto.EventShortDto;
+import ru.practicum.dto.RequestStatus;
+import ru.practicum.dto.UserRating;
+import ru.practicum.dto.UserShortDto;
 import ru.practicum.main.exception.ConflictException;
 import ru.practicum.main.exception.NotFoundException;
-import ru.practicum.main.request.model.RequestStatus;
-import ru.practicum.main.request.repository.RequestRepository;
+import ru.practicum.main.review.client.EventClient;
+import ru.practicum.main.review.client.RequestClient;
+import ru.practicum.main.review.client.UserClient;
 import ru.practicum.main.review.dto.NewEventReviewDto;
 import ru.practicum.main.review.dto.NewUserReviewDto;
 import ru.practicum.main.review.dto.OutputEventReviewDto;
@@ -20,11 +25,9 @@ import ru.practicum.main.review.model.UserReview;
 import ru.practicum.main.review.repository.EventReviewRepository;
 import ru.practicum.main.review.repository.UserReviewRepository;
 import ru.practicum.main.time.TimeProvider;
-import ru.practicum.main.user.dto.UserMapper;
-import ru.practicum.main.user.model.User;
-import ru.practicum.main.user.repository.UserRepository;
 
 import java.time.LocalDateTime;
+import java.util.Collections;
 import java.util.List;
 
 import static ru.practicum.main.util.EwmConstants.HOURS_OFFSET_FOR_REVIEWS_CREATING;
@@ -33,96 +36,119 @@ import static ru.practicum.main.util.EwmConstants.HOURS_OFFSET_FOR_REVIEWS_CREAT
 @RequiredArgsConstructor
 @Transactional
 public class ReviewServiceImpl implements ReviewService {
-    private final UserRepository userRepository;
-    private final EventRepository eventRepository;
-    private final RequestRepository requestRepository;
-    private final EventStatsCollector eventStatsCollector;
+    private final UserClient userClient;
+    private final EventClient eventClient;
+    private final RequestClient requestClient;
 
     private final UserReviewRepository userReviewRepository;
     private final EventReviewRepository eventReviewRepository;
 
     private final ReviewMapper reviewMapper;
-    private final UserMapper userMapper;
 
     private final TimeProvider timeProvider;
 
     @Override
     public OutputUserReviewDto createAuthorReview(Long raterId, Long eventId, Long authorId, NewUserReviewDto request) {
-        User rater = findUserOrThrow(raterId);
-        User target = findUserOrThrow(authorId);
-        Event event = findEventOrThrow(eventId);
+        UserShortDto rater = findUserOrThrow(raterId);
+        UserShortDto target = findUserOrThrow(authorId);
+        EventInternalDto event = findEventOrThrow(eventId);
 
-        validateAuthorReviewRules(event, rater, target);
+        validateAuthorReviewRules(event, raterId, authorId);
 
-        UserReview review = reviewMapper.toUserReview(request, rater, target, event);
+        UserReview review = reviewMapper.toUserReview(request, raterId, authorId, eventId);
 
         review = userReviewRepository.save(review);
 
-        return reviewMapper.toUserReviewOutDto(
-                review,
-                userMapper.toUserShortDto(rater),
-                userMapper.toUserShortDto(target),
-                eventStatsCollector.getShortDtoListWithStats(List.of(event)).getFirst()
-        );
+        EventShortDto eventShort = findEventShort(eventId);
+
+        return reviewMapper.toUserReviewOutDto(review, rater, target, eventShort);
     }
 
     @Override
     public OutputEventReviewDto createEventReview(Long raterId, Long eventId, NewEventReviewDto request) {
-        User rater = findUserOrThrow(raterId);
-        Event event = findEventOrThrow(eventId);
+        UserShortDto rater = findUserOrThrow(raterId);
+        EventInternalDto event = findEventOrThrow(eventId);
 
-        validateEventReviewRules(event, rater);
+        validateEventReviewRules(event, raterId);
 
-        EventReview review = reviewMapper.toEventReview(request, rater, event);
+        EventReview review = reviewMapper.toEventReview(request, raterId, eventId);
 
         review = eventReviewRepository.save(review);
 
-        return reviewMapper.toEventReviewOutDto(
-                review,
-                userMapper.toUserShortDto(rater),
-                eventStatsCollector.getShortDtoListWithStats(List.of(event)).getFirst()
-        );
+        EventShortDto eventShort = findEventShort(eventId);
+
+        return reviewMapper.toEventReviewOutDto(review, rater, eventShort);
     }
 
-    private User findUserOrThrow(Long userId) {
-        return userRepository.findById(userId).orElseThrow(()
-                -> new NotFoundException(String.format("User with id = %d not found", userId)));
+    @Override
+    @Transactional(readOnly = true)
+    public List<EventRatingCount> getEventRatings(List<Long> ids) {
+        if (ids == null || ids.isEmpty()) {
+            return Collections.emptyList();
+        }
+        return eventReviewRepository.countRatingByIds(ids);
     }
 
-    private Event findEventOrThrow(Long eventId) {
-        return eventRepository.findById(eventId)
-                .orElseThrow(() -> new NotFoundException(String.format("Event with id=%d not found", eventId)));
+    @Override
+    @Transactional(readOnly = true)
+    public List<UserRating> getUserRatings(List<Long> ids) {
+        if (ids == null || ids.isEmpty()) {
+            return Collections.emptyList();
+        }
+        return userReviewRepository.findAverageScoresByTargetIds(ids);
     }
 
-    private void validateEventReviewRules(Event event, User rater) {
-        Long eventId = event.getId();
-        Long raterId = rater.getId();
+    private UserShortDto findUserOrThrow(Long userId) {
+        try {
+            return userClient.getUser(userId);
+        } catch (FeignException.NotFound e) {
+            throw new NotFoundException(String.format("User with id = %d not found", userId));
+        }
+    }
 
-        validateDateTime(event.getEventDate());
+    private EventInternalDto findEventOrThrow(Long eventId) {
+        try {
+            return eventClient.getEvent(eventId);
+        } catch (FeignException.NotFound e) {
+            throw new NotFoundException(String.format("Event with id=%d not found", eventId));
+        }
+    }
+
+    private EventShortDto findEventShort(Long eventId) {
+        return eventClient.getEventsByIds(List.of(eventId)).stream()
+                .findFirst()
+                .orElse(null);
+    }
+
+    private void validateEventReviewRules(EventInternalDto event, Long raterId) {
+        Long eventId = event.id();
+
+        validateDateTime(event.eventDate());
 
         validateParticipation(eventId, raterId);
 
         if (isReviewExist(eventId, raterId)) {
-            String m = String.format("Пользователь с id = %d уже оставил оценку событию с id = %d", raterId, eventId);
+            String m = String.format(
+                    "Пользователь с id = %d уже оставил оценку событию с id = %d", raterId, eventId);
             throw new ConflictException(m);
         }
     }
 
-    private void validateAuthorReviewRules(Event event, User rater, User author) {
-        Long eventId = event.getId();
-        Long raterId = rater.getId();
-        Long authorId = author.getId();
+    private void validateAuthorReviewRules(EventInternalDto event, Long raterId, Long authorId) {
+        Long eventId = event.id();
 
-        validateDateTime(event.getEventDate());
+        validateDateTime(event.eventDate());
 
-        if (!event.getInitiator().getId().equals(authorId)) {
-            throw new ConflictException("Юзер с id = " + authorId + " не является создателем данного события");
+        if (!event.initiatorId().equals(authorId)) {
+            throw new ConflictException("Автор с id = " + authorId + " не является создателем события");
         }
 
         validateParticipation(eventId, raterId);
 
         if (isReviewExist(eventId, raterId, authorId)) {
-            String m = String.format("Пользователь с id = %d уже ставил оценку автору с id = %d на мероприятии с id = %d", raterId, authorId, eventId);
+            String m = String.format(
+                    "Пользователь с id = %d уже оставил оценку автору с id = %d на мероприятие с id = %d",
+                    raterId, authorId, eventId);
             throw new ConflictException(m);
         }
     }
@@ -131,18 +157,19 @@ public class ReviewServiceImpl implements ReviewService {
         LocalDateTime allowedTime = eventDate.plusHours(HOURS_OFFSET_FOR_REVIEWS_CREATING);
 
         if (timeProvider.now().isBefore(allowedTime)) {
-            String m = String.format("Оставить оценку событию можно только спустя %d часов после начала", HOURS_OFFSET_FOR_REVIEWS_CREATING);
+            String m = String.format(
+                    "Оставить отзыв о событии можно только спустя %d часов после окончания",
+                    HOURS_OFFSET_FOR_REVIEWS_CREATING);
             throw new ConflictException(m);
         }
     }
 
     private void validateParticipation(Long eventId, Long userId) {
-        boolean isParticipant = requestRepository.existsByRequesterIdAndEventIdAndStatus(
-                userId, eventId, RequestStatus.CONFIRMED
-        );
+        boolean isParticipant = requestClient.exists(userId, eventId, RequestStatus.CONFIRMED);
 
         if (!isParticipant) {
-            String m = String.format("Пользователь с id = %d не является участником события с id = %d", userId, eventId);
+            String m = String.format(
+                    "Пользователь с id = %d не является участником события с id = %d", userId, eventId);
             throw new ConflictException(m);
         }
     }

@@ -4,7 +4,7 @@ import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
-import ru.practicum.main.request.model.RequestStatus;
+import ru.practicum.dto.RequestStatus;
 
 import java.util.List;
 

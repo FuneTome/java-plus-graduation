@@ -4,7 +4,7 @@ import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
-import ru.practicum.main.request.dto.ParticipationRequestDto;
+import ru.practicum.dto.ParticipationRequestDto;
 
 import java.util.List;
 

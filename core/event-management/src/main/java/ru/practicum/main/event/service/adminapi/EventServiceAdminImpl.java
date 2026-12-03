@@ -5,15 +5,14 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import ru.practicum.main.category.model.Category;
-import ru.practicum.main.category.repository.CategoryRepository;
-import ru.practicum.main.event.dto.EventFullDto;
+import ru.practicum.dto.EventFullDto;
+import ru.practicum.dto.EventState;
+import ru.practicum.main.client.CategoryClient;
 import ru.practicum.main.event.dto.EventQueryParams;
 import ru.practicum.main.event.dto.admin.StateActionAdmin;
 import ru.practicum.main.event.dto.admin.UpdateEventAdminRequest;
 import ru.practicum.main.event.dto.mapper.EventMapper;
 import ru.practicum.main.event.model.Event;
-import ru.practicum.main.event.model.EventState;
 import ru.practicum.main.event.repository.EventRepository;
 import ru.practicum.main.event.service.EventStatsCollector;
 import ru.practicum.main.exception.EventUpdateException;
@@ -28,10 +27,8 @@ import java.util.List;
 public class EventServiceAdminImpl implements EventServiceAdmin {
     private final EventRepository eventRepository;
     private final EventStatsCollector eventStatsCollector;
-
     private final EventMapper eventMapper;
-
-    private final CategoryRepository categoryRepository;
+    private final CategoryClient categoryClient;
 
     @Override
     @Transactional(readOnly = true)
@@ -56,10 +53,7 @@ public class EventServiceAdminImpl implements EventServiceAdmin {
     }
 
     private List<Event> getEventsWithParamsFromRepository(EventQueryParams params) {
-
-        List<String> states = (params.states() != null)
-                ? params.states().stream().map(Enum::name).toList()
-                : null;
+        List<EventState> states = params.states();
 
         String sort = (params.sort() != null) ? params.sort().name() : null;
 
@@ -71,7 +65,6 @@ public class EventServiceAdminImpl implements EventServiceAdmin {
                 params.paid(),
                 params.rangeStart(),
                 params.rangeEnd(),
-                params.onlyAvailable(),
                 sort,
                 params.users(),
                 states,
@@ -82,9 +75,8 @@ public class EventServiceAdminImpl implements EventServiceAdmin {
         eventMapper.updateEventFromAdminDto(request, event);
 
         if (request.getCategoryId() != null) {
-            Category newCategory = categoryRepository.findById(request.getCategoryId())
-                    .orElseThrow(() -> new NotFoundException(String.format("Category with id = %d was not found", request.getCategoryId())));
-            event.setCategory(newCategory);
+            categoryClient.getCategory(request.getCategoryId());
+            event.setCategory(request.getCategoryId());
         }
         StateActionAdmin stateActionAdmin = request.getStateAction();
 

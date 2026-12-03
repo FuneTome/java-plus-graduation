@@ -5,7 +5,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
-import ru.practicum.main.request.dto.ParticipationRequestDto;
+import ru.practicum.dto.ParticipationRequestDto;
 import ru.practicum.main.request.service.RequestService;
 
 import java.util.List;

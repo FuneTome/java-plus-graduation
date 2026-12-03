@@ -3,7 +3,7 @@ package ru.practicum.main.review.repository;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
-import ru.practicum.main.event.dto.EventRatingCount;
+import ru.practicum.dto.EventRatingCount;
 import ru.practicum.main.review.model.EventReview;
 import ru.practicum.main.review.model.EventReviewId;
 
@@ -12,22 +12,21 @@ import java.util.List;
 public interface EventReviewRepository extends JpaRepository<EventReview, EventReviewId> {
 
     @Query("""
-            SELECT new ru.practicum.main.event.dto.EventRatingCount(er.event.id, AVG(er.score))
+            SELECT new ru.practicum.dto.EventRatingCount(er.eventId, AVG(er.score))
             FROM EventReview er
-            WHERE er.event.id IN :eventIds
-            GROUP BY er.event.id
+            WHERE er.eventId IN :eventIds
+            GROUP BY er.eventId
             """)
     List<EventRatingCount> countRatingByIds(@Param("eventIds") List<Long> eventIds);
 
     @Query("""
             SELECT COUNT(er) > 0
             FROM EventReview er
-            WHERE er.rater.id = :raterId
-              AND er.event.id = :eventId
+            WHERE er.raterId = :raterId
+              AND er.eventId = :eventId
             """)
     boolean existsByParams(
             @Param("raterId") long raterId,
             @Param("eventId") long eventId
     );
-
 }

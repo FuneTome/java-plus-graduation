@@ -3,15 +3,16 @@ package ru.practicum.main.user.service;
 import lombok.AllArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import ru.practicum.dto.UserRating;
+import ru.practicum.dto.UserShortDto;
+import ru.practicum.main.client.ReviewClient;
 import ru.practicum.main.exception.ConflictException;
 import ru.practicum.main.exception.NotFoundException;
-import ru.practicum.main.review.repository.UserReviewRepository;
 import ru.practicum.main.user.dto.NewUserRequest;
 import ru.practicum.main.user.dto.UserDto;
 import ru.practicum.main.user.dto.UserMapper;
 import ru.practicum.main.user.model.User;
 import ru.practicum.main.user.repository.UserRepository;
-import ru.practicum.main.user.service.UserService;
 
 import java.util.List;
 import java.util.Map;
@@ -23,7 +24,7 @@ import java.util.stream.Collectors;
 public class UserServiceImpl implements UserService {
     private final UserRepository userRepository;
     private final UserMapper mapper;
-    private final UserReviewRepository reviewRepository;
+    private final ReviewClient reviewClient;
 
     @Override
     @Transactional(readOnly = true)
@@ -39,11 +40,11 @@ public class UserServiceImpl implements UserService {
                 .map(User::getId)
                 .toList();
 
-        List<Object[]> result = reviewRepository.findAverageScoresByTargetIds(userIds);
-        Map<Long, Double> ratingMap = result.stream()
+        List<UserRating> ratings = reviewClient.getUserRatings(userIds);
+        Map<Long, Double> ratingMap = ratings.stream()
                 .collect(Collectors.toMap(
-                        arr -> (Long) arr[0],
-                        arr -> (Double) arr[1]
+                        UserRating::userId,
+                        UserRating::rating
                 ));
 
         return users.stream()
@@ -71,5 +72,27 @@ public class UserServiceImpl implements UserService {
                 -> new NotFoundException("Юзер с id = " + userId + " не найден"));
 
         userRepository.deleteById(userId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public UserShortDto getUserShortById(Long userId) {
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new NotFoundException("User with id = " + userId + " not found"));
+        return mapper.toUserShortDto(user);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<UserShortDto> getUsersByIds(List<Long> ids) {
+        return userRepository.findAllById(ids).stream()
+                .map(mapper::toUserShortDto)
+                .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public boolean exists(Long userId) {
+        return userRepository.existsById(userId);
     }
 }

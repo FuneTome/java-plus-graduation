@@ -6,21 +6,23 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.CollectionUtils;
-import ru.practicum.main.event.dto.EventFullDto;
+import ru.practicum.dto.EventFullDto;
+import ru.practicum.dto.EventShortDto;
+import ru.practicum.dto.EventState;
 import ru.practicum.main.event.dto.EventQueryParams;
-import ru.practicum.main.event.dto.EventShortDto;
 import ru.practicum.main.event.dto.EventSort;
 import ru.practicum.main.event.model.Event;
-import ru.practicum.main.event.model.EventState;
 import ru.practicum.main.event.repository.EventRepository;
 import ru.practicum.main.event.service.EventStatsCollector;
-import ru.practicum.main.event.service.publicapi.EventServicePublic;
 import ru.practicum.main.exception.NotFoundException;
 import ru.practicum.stats.client.StatsClient;
 import ru.practicum.stats.dto.EndpointHitDto;
 
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 import static java.time.LocalDateTime.now;
 
@@ -33,17 +35,24 @@ public class EventServicePublicImpl implements EventServicePublic {
 
     private final EventStatsCollector eventStatsCollector;
 
-
     @Override
     public List<EventShortDto> getAllWithParams(EventQueryParams params) {
-
         List<Event> events = getEventsWithParamsFromRepository(params);
 
         if (events.isEmpty()) {
             return List.of();
         }
 
+        Map<Long, Event> eventMap = events.stream()
+                .collect(Collectors.toMap(Event::getId, Function.identity()));
+
         List<EventShortDto> shortDtos = eventStatsCollector.getShortDtoListWithStats(events);
+
+        if (Boolean.TRUE.equals(params.onlyAvailable())) {
+            shortDtos = shortDtos.stream()
+                    .filter(dto -> isAvailable(eventMap.get(dto.getId()), dto))
+                    .toList();
+        }
 
         EventSort sortType = params.sort();
 
@@ -62,6 +71,15 @@ public class EventServicePublicImpl implements EventServicePublic {
         }
 
         return shortDtos;
+    }
+
+    private boolean isAvailable(Event event, EventShortDto dto) {
+        if (event == null || event.getParticipantLimit() == null) {
+            return true;
+        }
+        return event.getParticipantLimit() == 0
+                || dto.getConfirmedRequests() == null
+                || dto.getConfirmedRequests() < event.getParticipantLimit();
     }
 
     @Override
@@ -86,14 +104,6 @@ public class EventServicePublicImpl implements EventServicePublic {
 
     /**
      * Retrieves a list of {@link Event} entities from the repository based on the provided public filtering parameters.
-     * <p>
-     * Preprocesses input parameters prior to repository query execution:
-     * <ul>
-     *   <li>Formats search {@code text} with wildcard delimiters ({@code %text%}) for SQL {@code LIKE} filtering, or maps to {@code null} if blank.</li>
-     *   <li>Converts empty {@code categories} collections to {@code null} to avoid invalid SQL IN clause execution.</li>
-     *   <li>Extracts string representations of the sort option if specified.</li>
-     * </ul>
-     * </p>
      *
      * @param params the {@link EventQueryParams} record containing request filters, pagination options, and sorting strategy
      * @return a {@link List} of filtered {@link Event} entities matching the specified criteria
@@ -105,7 +115,7 @@ public class EventServicePublicImpl implements EventServicePublic {
 
         String sort = (params.sort() != null) ? params.sort().name() : null;
 
-        List<String> states = params.states().stream().map(Enum::name).toList();
+        List<EventState> states = params.states();
 
         Pageable pageable = PageRequest.of(params.from() / params.size(), params.size());
 
@@ -115,7 +125,6 @@ public class EventServicePublicImpl implements EventServicePublic {
                 params.paid(),
                 params.rangeStart(),
                 params.rangeEnd(),
-                params.onlyAvailable(),
                 sort,
                 params.users(),
                 states,

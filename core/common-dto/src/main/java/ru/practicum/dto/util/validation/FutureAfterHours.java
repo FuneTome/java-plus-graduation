@@ -2,8 +2,6 @@ package ru.practicum.dto.util.validation;
 
 import jakarta.validation.Constraint;
 import jakarta.validation.Payload;
-import ru.practicum.main.util.validation.FutureAfterHoursValidator;
-
 import java.lang.annotation.*;
 
 @Documented

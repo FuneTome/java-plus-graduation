@@ -1,7 +1,12 @@
 package ru.practicum.main.event.service.privateapi;
 
-import ru.practicum.main.event.dto.*;
-import ru.practicum.main.request.dto.ParticipationRequestDto;
+import ru.practicum.dto.EventFullDto;
+import ru.practicum.dto.EventShortDto;
+import ru.practicum.dto.ParticipationRequestDto;
+import ru.practicum.main.event.dto.EventRequestStatusUpdateRequest;
+import ru.practicum.main.event.dto.EventRequestStatusUpdateResult;
+import ru.practicum.main.event.dto.NewEventDto;
+import ru.practicum.main.event.dto.UpdateEventUserRequest;
 
 import java.util.List;
 

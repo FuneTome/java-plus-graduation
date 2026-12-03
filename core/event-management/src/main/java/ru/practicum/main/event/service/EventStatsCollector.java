@@ -1,7 +1,7 @@
 package ru.practicum.main.event.service;
 
-import ru.practicum.main.event.dto.EventFullDto;
-import ru.practicum.main.event.dto.EventShortDto;
+import ru.practicum.dto.EventFullDto;
+import ru.practicum.dto.EventShortDto;
 import ru.practicum.main.event.model.Event;
 
 import java.util.List;

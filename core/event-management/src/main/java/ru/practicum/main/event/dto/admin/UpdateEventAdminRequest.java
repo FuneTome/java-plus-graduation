@@ -9,9 +9,9 @@ import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
-import ru.practicum.main.event.dto.LocationDto;
+import ru.practicum.dto.LocationDto;
 import ru.practicum.main.event.dto.admin.StateActionAdmin;
-import ru.practicum.main.util.validation.FutureAfterHours;
+import ru.practicum.dto.util.validation.FutureAfterHours;
 
 import java.time.LocalDateTime;
 

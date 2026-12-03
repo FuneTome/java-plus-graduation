@@ -1,10 +1,16 @@
 package ru.practicum.main.review.model;
 
-import jakarta.persistence.*;
-import lombok.*;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.Id;
+import jakarta.persistence.IdClass;
+import jakarta.persistence.Table;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
 import org.hibernate.proxy.HibernateProxy;
-import ru.practicum.main.event.model.Event;
-import ru.practicum.main.user.model.User;
 
 import java.util.Objects;
 
@@ -15,20 +21,17 @@ import static ru.practicum.main.util.EwmConstants.MAX_REVIEW_COMMENT_LENGTH;
 @Entity
 @Getter
 @Setter
-@ToString(exclude = {"rater", "event"})
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
 public class EventReview {
     @Id
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "rater_id")
-    private User rater;
+    @Column(name = "rater_id", nullable = false)
+    private Long raterId;
 
     @Id
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "event_id")
-    private Event event;
+    @Column(name = "event_id", nullable = false)
+    private Long eventId;
 
     @Column(name = "score", nullable = false)
     private Integer score;
@@ -44,23 +47,24 @@ public class EventReview {
         if (o == null) {
             return false;
         }
-        Class<?> objectEffectiveClass = o instanceof HibernateProxy proxy ? proxy.getHibernateLazyInitializer().getPersistentClass() : o.getClass();
-        Class<?> thisEffectiveClass = this instanceof HibernateProxy proxy ? proxy.getHibernateLazyInitializer().getPersistentClass() : this.getClass();
+        Class<?> objectEffectiveClass = o instanceof HibernateProxy proxy
+                ? proxy.getHibernateLazyInitializer().getPersistentClass()
+                : o.getClass();
+        Class<?> thisEffectiveClass = this instanceof HibernateProxy proxy
+                ? proxy.getHibernateLazyInitializer().getPersistentClass()
+                : this.getClass();
         if (thisEffectiveClass != objectEffectiveClass) {
             return false;
         }
         EventReview that = (EventReview) o;
-        return getRater() != null && Objects.equals(getRater(), that.getRater())
-                && getEvent() != null && Objects.equals(getEvent(), that.getEvent())
+        return getRaterId() != null && Objects.equals(getRaterId(), that.getRaterId())
+                && getEventId() != null && Objects.equals(getEventId(), that.getEventId())
                 && getScore() != null && Objects.equals(getScore(), that.getScore())
-                && getComment() != null && Objects.equals(getComment(), that.getComment());
+                && Objects.equals(getComment(), that.getComment());
     }
 
     @Override
     public final int hashCode() {
-        return Objects.hash(rater,
-                event,
-                score,
-                comment);
+        return Objects.hash(raterId, eventId, score, comment);
     }
 }

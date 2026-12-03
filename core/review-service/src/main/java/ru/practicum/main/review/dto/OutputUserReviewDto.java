@@ -4,8 +4,8 @@ import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
-import ru.practicum.main.event.dto.EventShortDto;
-import ru.practicum.main.user.dto.UserShortDto;
+import ru.practicum.dto.EventShortDto;
+import ru.practicum.dto.UserShortDto;
 
 @Data
 @Builder

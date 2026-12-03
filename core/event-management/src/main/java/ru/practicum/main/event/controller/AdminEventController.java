@@ -8,12 +8,12 @@ import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.util.CollectionUtils;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
-import ru.practicum.main.event.dto.EventFullDto;
+import ru.practicum.dto.EventFullDto;
+import ru.practicum.dto.EventShortDto;
+import ru.practicum.dto.EventState;
 import ru.practicum.main.event.dto.EventQueryParams;
-import ru.practicum.main.event.dto.EventShortDto;
 import ru.practicum.main.event.dto.admin.UpdateEventAdminRequest;
-import ru.practicum.main.event.model.EventState;
-import ru.practicum.main.event.repository.EventRepository;
+import ru.practicum.main.event.service.EventServiceInternal;
 import ru.practicum.main.event.service.adminapi.EventServiceAdmin;
 import ru.practicum.main.exception.BadRequestException;
 
@@ -28,7 +28,7 @@ import static ru.practicum.main.util.EwmConstants.DATE_TIME_FORMAT;
 @Validated
 public class AdminEventController {
     private final EventServiceAdmin eventServiceAdmin;
-    private final EventRepository eventRepository;
+    private final EventServiceInternal eventServiceInternal;
 
     @GetMapping
     public List<EventFullDto> getAllFullInfoWithParams(
@@ -68,11 +68,11 @@ public class AdminEventController {
 
     @GetMapping("/check/{categoryId}")
     public boolean existsByCategoryId(@PathVariable @Positive(message = "Event id should be positive") Long categoryId) {
-        return eventRepository.existsByCategoryId(categoryId);
+        return eventServiceInternal.existsByCategoryId(categoryId);
     }
 
     @GetMapping("/receive")
     public List<EventShortDto> getEventsByIds(@RequestParam("ids") List<Long> ids) {
-        return eventRepository.findAllByIds(ids);
+        return eventServiceInternal.getShortDtosByIds(ids);
     }
 }

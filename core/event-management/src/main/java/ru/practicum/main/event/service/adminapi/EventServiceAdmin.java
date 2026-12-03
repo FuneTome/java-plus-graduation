@@ -1,6 +1,6 @@
 package ru.practicum.main.event.service.adminapi;
 
-import ru.practicum.main.event.dto.EventFullDto;
+import ru.practicum.dto.EventFullDto;
 import ru.practicum.main.event.dto.EventQueryParams;
 import ru.practicum.main.event.dto.admin.UpdateEventAdminRequest;
 

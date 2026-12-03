@@ -1,12 +1,19 @@
 package ru.practicum.main.event.dto.mapper;
 
-import org.mapstruct.*;
-import ru.practicum.main.category.model.Category;
-import ru.practicum.main.event.dto.*;
+import org.mapstruct.BeanMapping;
+import org.mapstruct.Mapper;
+import org.mapstruct.Mapping;
+import org.mapstruct.MappingTarget;
+import org.mapstruct.NullValuePropertyMappingStrategy;
+import ru.practicum.dto.CategoryDto;
+import ru.practicum.dto.EventFullDto;
+import ru.practicum.dto.EventShortDto;
+import ru.practicum.dto.UserShortDto;
+import ru.practicum.main.event.dto.NewEventDto;
+import ru.practicum.main.event.dto.UpdateEventUserRequest;
 import ru.practicum.main.event.dto.admin.UpdateEventAdminRequest;
 import ru.practicum.main.event.model.Event;
 import ru.practicum.main.event.model.Location;
-import ru.practicum.main.user.model.User;
 
 import java.time.LocalDateTime;
 
@@ -17,13 +24,25 @@ public interface EventMapper {
     @Mapping(target = "createdOn", expression = "java(LocalDateTime.now())")
     @Mapping(target = "state", constant = "PENDING")
     @Mapping(target = "location", source = "newEventDto.location")
-    Event toEntity(NewEventDto newEventDto, User initiator, Category category);
+    @Mapping(target = "initiator", source = "initiatorId")
+    @Mapping(target = "category", source = "categoryId")
+    Event toEntity(NewEventDto newEventDto, Long initiatorId, Long categoryId);
 
-    Location toLocation(LocationDto locationDto);
+    Location toLocation(ru.practicum.dto.LocationDto locationDto);
 
-    EventFullDto toFullDto(Event event, Long views, Long confirmedRequests, Double rating);
+    @Mapping(target = "id", source = "event.id")
+    @Mapping(target = "category", source = "categoryDto")
+    @Mapping(target = "initiator", source = "initiatorDto")
+    @Mapping(target = "rating", source = "rating")
+    EventFullDto toFullDto(Event event, CategoryDto categoryDto, UserShortDto initiatorDto,
+                           Long views, Long confirmedRequests, Double rating);
 
-    EventShortDto toShortDto(Event event, Long views, Long confirmedRequests, Double rating);
+    @Mapping(target = "id", source = "event.id")
+    @Mapping(target = "category", source = "categoryDto")
+    @Mapping(target = "initiator", source = "initiatorDto")
+    @Mapping(target = "rating", source = "rating")
+    EventShortDto toShortDto(Event event, CategoryDto categoryDto, UserShortDto initiatorDto,
+                             Long views, Long confirmedRequests, Double rating);
 
     @BeanMapping(nullValuePropertyMappingStrategy = NullValuePropertyMappingStrategy.IGNORE)
     @Mapping(target = "id", ignore = true)

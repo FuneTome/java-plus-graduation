@@ -10,7 +10,7 @@ import java.util.List;
 @Mapper(componentModel = "spring")
 public interface CompilationMapper {
     @Mapping(target = "id", ignore = true)
-    @Mapping(target = "events", source = "events")
+    @Mapping(target = "eventIds", source = "events")
     Compilation toCompilation(NewCompilationDto dto, List<Long> events);
 
     @Mapping(target = "events", source = "events")

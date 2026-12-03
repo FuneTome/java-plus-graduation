@@ -3,23 +3,28 @@ package ru.practicum.main.event.service;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import ru.practicum.main.event.dto.EventFullDto;
-import ru.practicum.main.event.dto.EventRatingCount;
-import ru.practicum.main.event.dto.EventShortDto;
+import ru.practicum.dto.CategoryDto;
+import ru.practicum.dto.ConfirmedRequestsCount;
+import ru.practicum.dto.EventFullDto;
+import ru.practicum.dto.EventRatingCount;
+import ru.practicum.dto.EventShortDto;
+import ru.practicum.dto.RequestStatus;
+import ru.practicum.dto.UserShortDto;
+import ru.practicum.main.client.CategoryClient;
+import ru.practicum.main.client.RequestClient;
+import ru.practicum.main.client.ReviewClient;
+import ru.practicum.main.client.UserClient;
 import ru.practicum.main.event.dto.mapper.EventMapper;
 import ru.practicum.main.event.model.Event;
-import ru.practicum.main.event.service.EventStatsCollector;
-import ru.practicum.main.request.dto.ConfirmedRequestsCount;
-import ru.practicum.main.request.model.RequestStatus;
-import ru.practicum.main.request.repository.RequestRepository;
-import ru.practicum.main.review.repository.EventReviewRepository;
 import ru.practicum.stats.client.StatsClient;
 import ru.practicum.stats.dto.ViewStatsDto;
 
 import java.time.LocalDateTime;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import static java.time.LocalDateTime.now;
@@ -28,22 +33,32 @@ import static java.time.LocalDateTime.now;
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class EventStatsCollectorImpl implements EventStatsCollector {
-    private final StatsClient statsRepository;
-    private final RequestRepository requestRepository;
-    private final EventReviewRepository eventReviewRepository;
+    private final StatsClient statsClient;
+    private final RequestClient requestClient;
+    private final ReviewClient reviewClient;
+    private final CategoryClient categoryClient;
+    private final UserClient userClient;
 
     private final EventMapper eventMapper;
 
     @Override
     public List<EventShortDto> getShortDtoListWithStats(List<Event> events) {
+        if (events.isEmpty()) {
+            return Collections.emptyList();
+        }
+
         Map<Long, Long> viewsByEventMap = getViewsByEventMap(events);
         Map<Long, Long> confirmedRequestsByEventMap = getConReqByEventMap(events);
         Map<Long, Double> ratingByEventMap = getRatingMap(events);
+        Map<Long, CategoryDto> categoryMap = getCategoryMap(events);
+        Map<Long, UserShortDto> userMap = getUserMap(events);
 
         return events.stream()
                 .map(event -> {
                     Long id = event.getId();
                     return eventMapper.toShortDto(event,
+                            categoryMap.get(event.getCategory()),
+                            userMap.get(event.getInitiator()),
                             viewsByEventMap.getOrDefault(id, 0L),
                             confirmedRequestsByEventMap.getOrDefault(id, 0L),
                             ratingByEventMap.getOrDefault(id, 5.0));
@@ -53,14 +68,21 @@ public class EventStatsCollectorImpl implements EventStatsCollector {
 
     @Override
     public List<EventFullDto> getFullDtoListWithStats(List<Event> events) {
+        if (events.isEmpty()) {
+            return Collections.emptyList();
+        }
+
         Map<Long, Long> views = getViewsByEventMap(events);
         Map<Long, Long> confirmedRequests = getConReqByEventMap(events);
-
         Map<Long, Double> ratings = getRatingMap(events);
+        Map<Long, CategoryDto> categoryMap = getCategoryMap(events);
+        Map<Long, UserShortDto> userMap = getUserMap(events);
 
         return events.stream()
                 .map(event -> eventMapper.toFullDto(
                         event,
+                        categoryMap.get(event.getCategory()),
+                        userMap.get(event.getInitiator()),
                         views.getOrDefault(event.getId(), 0L),
                         confirmedRequests.getOrDefault(event.getId(), 0L),
                         ratings.getOrDefault(event.getId(), 5.0)
@@ -76,9 +98,6 @@ public class EventStatsCollectorImpl implements EventStatsCollector {
      */
     @Override
     public Map<Long, Long> getViewsByEventMap(List<Event> events) {
-        // This method fills Map with eventId - views amount
-
-        // Pull statistics about events from stat module
         List<ViewStatsDto> viewStatsDto = getViewStatsDtoList(events);
 
         return viewStatsDto.stream()
@@ -87,7 +106,6 @@ public class EventStatsCollectorImpl implements EventStatsCollector {
                         dto -> dto.getHits() != null ? dto.getHits() : 0L,
                         Long::max
                 ));
-
     }
 
     /**
@@ -97,8 +115,6 @@ public class EventStatsCollectorImpl implements EventStatsCollector {
      * @return a list of {@link ViewStatsDto} containing hit counts for the provided event URIs
      */
     private List<ViewStatsDto> getViewStatsDtoList(List<Event> events) {
-        // This method pulls statistics about events from stat module
-
         LocalDateTime now = now();
 
         List<String> uris = events.stream()
@@ -111,7 +127,7 @@ public class EventStatsCollectorImpl implements EventStatsCollector {
                 .min(LocalDateTime::compareTo)
                 .orElse(now.minusYears(10));
 
-        return statsRepository.getStats(minDate, now, uris, true);
+        return statsClient.getStats(minDate, now, uris, true);
     }
 
     /**
@@ -134,7 +150,11 @@ public class EventStatsCollectorImpl implements EventStatsCollector {
     public Map<Long, Long> getConReqByEventMap(List<Event> events) {
         List<Long> eventIds = events.stream().map(Event::getId).toList();
 
-        List<ConfirmedRequestsCount> confirmedRequestsCounts = requestRepository.countRequestsCountByEventIds(eventIds, RequestStatus.CONFIRMED);
+        if (eventIds.isEmpty()) {
+            return Collections.emptyMap();
+        }
+
+        List<ConfirmedRequestsCount> confirmedRequestsCounts = requestClient.getCounts(eventIds, RequestStatus.CONFIRMED);
 
         return confirmedRequestsCounts.stream()
                 .collect(Collectors.toMap(
@@ -152,12 +172,46 @@ public class EventStatsCollectorImpl implements EventStatsCollector {
     private Map<Long, Double> getRatingMap(List<Event> events) {
         List<Long> eventIds = events.stream().map(Event::getId).toList();
 
-        List<EventRatingCount> eventRatingCountList = eventReviewRepository.countRatingByIds(eventIds);
+        if (eventIds.isEmpty()) {
+            return Collections.emptyMap();
+        }
+
+        List<EventRatingCount> eventRatingCountList = reviewClient.getEventRatings(eventIds);
 
         return eventRatingCountList.stream()
                 .collect(Collectors.toMap(
                         EventRatingCount::eventId,
                         EventRatingCount::rating
                 ));
+    }
+
+    private Map<Long, CategoryDto> getCategoryMap(List<Event> events) {
+        List<Long> categoryIds = events.stream()
+                .map(Event::getCategory)
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+
+        if (categoryIds.isEmpty()) {
+            return Collections.emptyMap();
+        }
+
+        return categoryClient.getCategoriesByIds(categoryIds).stream()
+                .collect(Collectors.toMap(CategoryDto::getId, Function.identity()));
+    }
+
+    private Map<Long, UserShortDto> getUserMap(List<Event> events) {
+        List<Long> userIds = events.stream()
+                .map(Event::getInitiator)
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+
+        if (userIds.isEmpty()) {
+            return Collections.emptyMap();
+        }
+
+        return userClient.getUsersByIds(userIds).stream()
+                .collect(Collectors.toMap(UserShortDto::getId, Function.identity()));
     }
 }

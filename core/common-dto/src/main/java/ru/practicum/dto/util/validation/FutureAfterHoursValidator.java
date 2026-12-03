@@ -2,8 +2,6 @@ package ru.practicum.dto.util.validation;
 
 import jakarta.validation.ConstraintValidator;
 import jakarta.validation.ConstraintValidatorContext;
-import ru.practicum.main.util.validation.FutureAfterHours;
-
 import java.time.LocalDateTime;
 
 public class FutureAfterHoursValidator implements ConstraintValidator<FutureAfterHours, LocalDateTime> {

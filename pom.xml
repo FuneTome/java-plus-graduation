@@ -15,13 +15,6 @@
 		<module>infra</module>
 		<module>core</module>
 		<module>stats</module>
-        <module>core/event-management</module>
-		<module>core/user-management</module>
-		<module>core/category-service</module>
-		<module>core/compilation-service</module>
-		<module>core/request-management</module>
-        <module>core/review-service</module>
-        <module>core/common-dto</module>
     </modules>
 
 	<groupId>ru.practicum</groupId>
