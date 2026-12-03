@@ -16,10 +16,10 @@
         <module>common-dto</module>
         <module>category-service</module>
         <module>compilation-service</module>
-        <module>event-management</module>
-        <module>request-management</module>
+        <module>event-service</module>
+        <module>request-service</module>
         <module>review-service</module>
-        <module>user-management</module>
+        <module>user-service</module>
     </modules>
 
     <properties>
