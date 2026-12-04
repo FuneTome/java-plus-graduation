@@ -2,16 +2,16 @@ spring:
   cloud:
     gateway:
       routes:
-        - id: user-management
-          uri: lb://user-management
+        - id: user-service
+          uri: lb://user-service
           predicates:
             - Path=/admin/users/**
-        - id: request-management
-          uri: lb://request-management
+        - id: request-service
+          uri: lb://request-service
           predicates:
             - Path=/users/*/requests/**
-        - id: event-management-private
-          uri: lb://event-management
+        - id: event-service-private
+          uri: lb://event-service
           predicates:
             - Path=/users/**
         - id: category-service-admin
@@ -30,12 +30,12 @@ spring:
           uri: lb://compilation-service
           predicates:
             - Path=/compilations/**
-        - id: event-management-admin
-          uri: lb://event-management
+        - id: event-service-admin
+          uri: lb://event-service
           predicates:
             - Path=/admin/events/**
-        - id: event-management-public
-          uri: lb://event-management
+        - id: event-service-public
+          uri: lb://event-service
           predicates:
             - Path=/events/**
         - id: review-service

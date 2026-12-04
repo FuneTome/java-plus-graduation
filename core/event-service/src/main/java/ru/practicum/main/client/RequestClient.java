@@ -11,7 +11,7 @@ import ru.practicum.dto.RequestStatus;
 
 import java.util.List;
 
-@FeignClient(name = "request-management")
+@FeignClient(name = "request-service")
 public interface RequestClient {
     @GetMapping("/internal/requests/counts")
     List<ConfirmedRequestsCount> getCounts(@RequestParam("ids") List<Long> eventIds,

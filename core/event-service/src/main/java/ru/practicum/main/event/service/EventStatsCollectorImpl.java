@@ -1,6 +1,7 @@
 package ru.practicum.main.event.service;
 
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import ru.practicum.dto.CategoryDto;
@@ -29,6 +30,7 @@ import java.util.stream.Collectors;
 
 import static java.time.LocalDateTime.now;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
@@ -176,13 +178,18 @@ public class EventStatsCollectorImpl implements EventStatsCollector {
             return Collections.emptyMap();
         }
 
-        List<EventRatingCount> eventRatingCountList = reviewClient.getEventRatings(eventIds);
+        try {
+            List<EventRatingCount> eventRatingCountList = reviewClient.getEventRatings(eventIds);
 
-        return eventRatingCountList.stream()
-                .collect(Collectors.toMap(
-                        EventRatingCount::eventId,
-                        EventRatingCount::rating
-                ));
+            return eventRatingCountList.stream()
+                    .collect(Collectors.toMap(
+                            EventRatingCount::eventId,
+                            EventRatingCount::rating
+                    ));
+        } catch (RuntimeException exception) {
+            log.warn("Failed to fetch event ratings, default ratings will be used: {}", exception.getMessage());
+            return Collections.emptyMap();
+        }
     }
 
     private Map<Long, CategoryDto> getCategoryMap(List<Event> events) {

@@ -37,10 +37,10 @@ public class TestTimeController {
     private static final Logger log = LoggerFactory.getLogger(TestTimeController.class);
 
     private static final List<String> TEST_TIME_SERVICES = List.of(
-            "event-management",
+            "event-service",
             "review-service",
-            "request-management",
-            "user-management",
+            "request-service",
+            "user-service",
             "category-service",
             "compilation-service"
     );

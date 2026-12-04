@@ -9,7 +9,7 @@ import ru.practicum.dto.EventShortDto;
 
 import java.util.List;
 
-@FeignClient(name = "event-management")
+@FeignClient(name = "event-service")
 public interface EventClient {
     @GetMapping("/internal/events/{eventId}")
     EventInternalDto getEvent(@PathVariable("eventId") Long eventId);

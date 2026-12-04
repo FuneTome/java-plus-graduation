@@ -8,7 +8,7 @@ import ru.practicum.dto.UserShortDto;
 
 import java.util.List;
 
-@FeignClient(name = "user-management")
+@FeignClient(name = "user-service")
 public interface UserClient {
     @GetMapping("/internal/users/{userId}")
     UserShortDto getUser(@PathVariable("userId") Long userId);

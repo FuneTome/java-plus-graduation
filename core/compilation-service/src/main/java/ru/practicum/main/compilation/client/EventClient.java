@@ -7,7 +7,7 @@ import ru.practicum.dto.EventShortDto;
 
 import java.util.List;
 
-@FeignClient(name = "event-management")
+@FeignClient(name = "event-service")
 public interface EventClient {
     @GetMapping("/admin/events/receive")
     List<EventShortDto> getEventsByIds(@RequestParam("ids") List<Long> ids);

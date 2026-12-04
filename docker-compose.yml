@@ -85,9 +85,9 @@ services:
       EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://discovery-server:8761/eureka/
       EUREKA_INSTANCE_PREFER_IP_ADDRESS: "true"
 
-  user-management:
-    build: ./core/user-management
-    container_name: ewm-user-management
+  user-service:
+    build: ./core/user-service
+    container_name: ewm-user-service
     depends_on:
       ewm-db:
         condition: service_healthy
@@ -151,9 +151,9 @@ services:
       EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://discovery-server:8761/eureka/
       EUREKA_INSTANCE_PREFER_IP_ADDRESS: "true"
 
-  event-management:
-    build: ./core/event-management
-    container_name: ewm-event-management
+  event-service:
+    build: ./core/event-service
+    container_name: ewm-event-service
     depends_on:
       ewm-db:
         condition: service_healthy
@@ -173,9 +173,9 @@ services:
       EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://discovery-server:8761/eureka/
       EUREKA_INSTANCE_PREFER_IP_ADDRESS: "true"
 
-  request-management:
-    build: ./core/request-management
-    container_name: ewm-request-management
+  request-service:
+    build: ./core/request-service
+    container_name: ewm-request-service
     depends_on:
       ewm-db:
         condition: service_healthy

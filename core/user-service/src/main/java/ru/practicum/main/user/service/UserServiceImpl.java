@@ -1,6 +1,7 @@
 package ru.practicum.main.user.service;
 
 import lombok.AllArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import ru.practicum.dto.UserRating;
@@ -18,6 +19,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
+@Slf4j
 @AllArgsConstructor
 @Service
 @Transactional
@@ -40,12 +42,7 @@ public class UserServiceImpl implements UserService {
                 .map(User::getId)
                 .toList();
 
-        List<UserRating> ratings = reviewClient.getUserRatings(userIds);
-        Map<Long, Double> ratingMap = ratings.stream()
-                .collect(Collectors.toMap(
-                        UserRating::userId,
-                        UserRating::rating
-                ));
+        Map<Long, Double> ratingMap = getRatingMap(userIds);
 
         return users.stream()
                 .map(user -> {
@@ -55,6 +52,25 @@ public class UserServiceImpl implements UserService {
                     return dto;
                 })
                 .toList();
+    }
+
+    private Map<Long, Double> getRatingMap(List<Long> userIds) {
+        if (userIds.isEmpty()) {
+            return Map.of();
+        }
+
+        try {
+            List<UserRating> ratings = reviewClient.getUserRatings(userIds);
+            return ratings.stream()
+                    .collect(Collectors.toMap(
+                            UserRating::userId,
+                            UserRating::rating
+                    ));
+        } catch (RuntimeException exception) {
+            log.warn("Failed to fetch user ratings, default ratings will be used: {}",
+                    exception.getMessage());
+            return Map.of();
+        }
     }
 
     @Override

@@ -5,7 +5,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import ru.practicum.dto.RequestStatus;
 
-@FeignClient(name = "request-management")
+@FeignClient(name = "request-service")
 public interface RequestClient {
     @GetMapping("/internal/requests/exists")
     boolean exists(@RequestParam("requesterId") Long requesterId,
