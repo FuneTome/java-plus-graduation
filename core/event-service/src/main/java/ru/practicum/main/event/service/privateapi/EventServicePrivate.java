@@ -3,7 +3,7 @@ package ru.practicum.main.event.service.privateapi;
 import ru.practicum.dto.EventFullDto;
 import ru.practicum.dto.EventShortDto;
 import ru.practicum.dto.ParticipationRequestDto;
-import ru.practicum.main.event.dto.EventRequestStatusUpdateRequest;
+import ru.practicum.main.event.dto.ChangeRequestsStatusCommand;
 import ru.practicum.main.event.dto.EventRequestStatusUpdateResult;
 import ru.practicum.main.event.dto.NewEventDto;
 import ru.practicum.main.event.dto.UpdateEventUserRequest;
@@ -21,5 +21,5 @@ public interface EventServicePrivate {
 
     List<ParticipationRequestDto> getEventRequestsByInitiator(Long userId, Long eventId);
 
-    EventRequestStatusUpdateResult changeRequestsStatus(Long userId, Long eventId, EventRequestStatusUpdateRequest request);
+    EventRequestStatusUpdateResult changeRequestsStatus(ChangeRequestsStatusCommand command);
 }

@@ -17,6 +17,7 @@ import ru.practicum.dto.UserShortDto;
 import ru.practicum.main.client.CategoryClient;
 import ru.practicum.main.client.RequestClient;
 import ru.practicum.main.client.UserClient;
+import ru.practicum.main.event.dto.ChangeRequestsStatusCommand;
 import ru.practicum.main.event.dto.EventRequestStatusUpdateRequest;
 import ru.practicum.main.event.dto.EventRequestStatusUpdateResult;
 import ru.practicum.main.event.dto.NewEventDto;
@@ -35,7 +36,6 @@ import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
-import java.util.stream.Collectors;
 
 import static java.time.LocalDateTime.now;
 import static ru.practicum.main.util.EwmConstants.DATE_TIME_FORMATTER;
@@ -141,28 +141,21 @@ public class EventServicePrivateImpl implements EventServicePrivate {
     }
 
     @Override
-    public EventRequestStatusUpdateResult changeRequestsStatus(Long userId, Long eventId,
-                                                               EventRequestStatusUpdateRequest incomingRequestDto) {
-        Event event = getEventByIdAndInitiator(userId, eventId);
-        long confReq = getConfirmedRequestsAmountOrThrow(event);
+    public EventRequestStatusUpdateResult changeRequestsStatus(ChangeRequestsStatusCommand command) {
+        Event event = getEventByIdAndInitiator(command.userId(), command.eventId());
+        long confirmedRequests = getConfirmedRequestsAmountOrThrow(event);
         List<ParticipationRequestDto> participationRequests =
-                getRequestsIfExistOrThrow(incomingRequestDto, eventId);
+                getRequestsIfExistOrThrow(command.request(), command.eventId());
 
         checkStatusIsPendingOrThrow(participationRequests);
 
-        RequestStatus newStatus = incomingRequestDto.getStatus();
+        RequestsStatusChange statusChange = calculateStatusChanges(
+                command.request().getStatus(),
+                participationRequests,
+                event,
+                confirmedRequests);
 
-        EventRequestStatusUpdateResult result;
-
-        switch (newStatus) {
-            case CONFIRMED ->
-                    result = processConfirmationWithLimit(participationRequests, event, confReq);
-            case REJECTED -> result = processRejecting(participationRequests);
-            default -> throw new EventUpdateException(
-                    String.format("Unsupported status action: %s", newStatus));
-        }
-
-        return result;
+        return applyStatusChanges(statusChange);
     }
 
     private UserShortDto getUser(Long userId) {
@@ -243,7 +236,7 @@ public class EventServicePrivateImpl implements EventServicePrivate {
         switch (stateActionUser) {
             case CANCEL_REVIEW -> event.setState(EventState.CANCELED);
             case SEND_TO_REVIEW -> event.setState(EventState.PENDING);
-            case null, default -> { /*Do nothing*/ }
+            case null, default -> { }
         }
     }
 
@@ -272,23 +265,15 @@ public class EventServicePrivateImpl implements EventServicePrivate {
     }
 
     /**
-     * Rejects all remaining pending participation requests for a given event, excluding the
+     * Finds all remaining pending participation requests for a given event, excluding the
      * specified ids.
      */
-    private List<ParticipationRequestDto> rejectAllOtherPendingRequests(Set<Long> excludeIds, Long eventId) {
-        List<ParticipationRequestDto> allRequests = requestClient.getEventRequests(eventId);
-
-        List<Long> pendingIds = allRequests.stream()
+    private List<Long> findOtherPendingRequestIds(Long eventId, Set<Long> excludeIds) {
+        return requestClient.getEventRequests(eventId).stream()
                 .filter(request -> request.getStatus() == RequestStatus.PENDING)
                 .filter(request -> !excludeIds.contains(request.getId()))
                 .map(ParticipationRequestDto::getId)
                 .toList();
-
-        if (pendingIds.isEmpty()) {
-            return Collections.emptyList();
-        }
-
-        return requestClient.updateStatuses(pendingIds, RequestStatus.REJECTED);
     }
 
     /**
@@ -331,69 +316,72 @@ public class EventServicePrivateImpl implements EventServicePrivate {
     }
 
     /**
-     * Processes the confirmation of participation requests while respecting the event's participant limit.
+     * Calculates which participation requests must be confirmed and rejected for the requested status.
      */
-    private EventRequestStatusUpdateResult processConfirmationWithLimit(
-            List<ParticipationRequestDto> participationRequests, Event event, long confReq) {
-        Long eventId = event.getId();
-        final int limit = event.getParticipantLimit();
-        final int updateAmount = participationRequests.size();
-        final long confReqAfterUpdate = confReq + updateAmount;
-
-        List<ParticipationRequestDto> rejectedRequests;
-        List<ParticipationRequestDto> newConfirmedRequests;
-
-        Set<Long> selectedIds = participationRequests.stream()
-                .map(ParticipationRequestDto::getId)
-                .collect(Collectors.toSet());
-
-        if (confReqAfterUpdate <= limit) {
-            List<Long> selectedIdsList = new ArrayList<>(selectedIds);
-            newConfirmedRequests = requestClient.updateStatuses(selectedIdsList, RequestStatus.CONFIRMED);
-
-            if (confReqAfterUpdate == limit) {
-                rejectedRequests = rejectAllOtherPendingRequests(selectedIds, eventId);
-            } else {
-                rejectedRequests = Collections.emptyList();
-            }
-        } else {
-            rejectedRequests = new ArrayList<>(rejectAllOtherPendingRequests(selectedIds, eventId));
-
-            List<Long> confirmIds = new ArrayList<>();
-            List<Long> rejectIds = new ArrayList<>();
-
-            for (ParticipationRequestDto request : participationRequests) {
-                if (confReq < limit) {
-                    confirmIds.add(request.getId());
-                    confReq++;
-                } else {
-                    rejectIds.add(request.getId());
-                }
-            }
-
-            newConfirmedRequests = confirmIds.isEmpty()
-                    ? Collections.emptyList()
-                    : requestClient.updateStatuses(confirmIds, RequestStatus.CONFIRMED);
-
-            if (!rejectIds.isEmpty()) {
-                rejectedRequests.addAll(requestClient.updateStatuses(rejectIds, RequestStatus.REJECTED));
-            }
-        }
-
-        return getEventRequestStatusUpdateResult(rejectedRequests, newConfirmedRequests);
+    private RequestsStatusChange calculateStatusChanges(
+            RequestStatus newStatus,
+            List<ParticipationRequestDto> participationRequests,
+            Event event,
+            long confirmedRequests) {
+        return switch (newStatus) {
+            case CONFIRMED -> calculateConfirmation(participationRequests, event, confirmedRequests);
+            case REJECTED -> new RequestsStatusChange(Collections.emptyList(), getRequestIds(participationRequests));
+            default -> throw new EventUpdateException(
+                    String.format("Unsupported status action: %s", newStatus));
+        };
     }
 
     /**
-     * Processes explicit rejection of the specified participation requests.
+     * Calculates the confirmation result while respecting the event's participant limit.
      */
-    private EventRequestStatusUpdateResult processRejecting(List<ParticipationRequestDto> participationRequests) {
-        List<Long> ids = participationRequests.stream()
+    private RequestsStatusChange calculateConfirmation(
+            List<ParticipationRequestDto> participationRequests,
+            Event event,
+            long confirmedRequests) {
+        int limit = event.getParticipantLimit();
+        List<Long> confirmIds = new ArrayList<>();
+        List<Long> rejectIds = new ArrayList<>();
+
+        for (ParticipationRequestDto request : participationRequests) {
+            if (confirmedRequests < limit) {
+                confirmIds.add(request.getId());
+                confirmedRequests++;
+            } else {
+                rejectIds.add(request.getId());
+            }
+        }
+
+        if (confirmedRequests == limit) {
+            Set<Long> selectedIds = new HashSet<>(getRequestIds(participationRequests));
+            rejectIds.addAll(findOtherPendingRequestIds(event.getId(), selectedIds));
+        }
+
+        return new RequestsStatusChange(confirmIds, rejectIds);
+    }
+
+    /**
+     * Applies previously calculated status changes through the request service.
+     */
+    private EventRequestStatusUpdateResult applyStatusChanges(RequestsStatusChange statusChange) {
+        List<ParticipationRequestDto> confirmedRequests =
+                updateStatuses(statusChange.confirmIds(), RequestStatus.CONFIRMED);
+        List<ParticipationRequestDto> rejectedRequests =
+                updateStatuses(statusChange.rejectIds(), RequestStatus.REJECTED);
+
+        return getEventRequestStatusUpdateResult(rejectedRequests, confirmedRequests);
+    }
+
+    private List<ParticipationRequestDto> updateStatuses(List<Long> requestIds, RequestStatus status) {
+        if (requestIds.isEmpty()) {
+            return Collections.emptyList();
+        }
+        return requestClient.updateStatuses(requestIds, status);
+    }
+
+    private List<Long> getRequestIds(List<ParticipationRequestDto> participationRequests) {
+        return participationRequests.stream()
                 .map(ParticipationRequestDto::getId)
                 .toList();
-
-        List<ParticipationRequestDto> rejected = requestClient.updateStatuses(ids, RequestStatus.REJECTED);
-
-        return getEventRequestStatusUpdateResult(rejected, Collections.emptyList());
     }
 
     /**
@@ -406,5 +394,8 @@ public class EventServicePrivateImpl implements EventServicePrivate {
                 .rejectedRequests(rejectedRequests)
                 .confirmedRequests(newConfirmedRequests)
                 .build();
+    }
+
+    private record RequestsStatusChange(List<Long> confirmIds, List<Long> rejectIds) {
     }
 }

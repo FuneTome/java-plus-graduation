@@ -38,11 +38,13 @@ services:
     ports:
       - "5432:5432"
     environment:
-      POSTGRES_DB: ewm
+      POSTGRES_DB: postgres
       POSTGRES_USER: main
       POSTGRES_PASSWORD: main
+    volumes:
+      - ./infra/docker/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U main -d ewm"]
+      test: ["CMD-SHELL", "pg_isready -U main -d postgres"]
       interval: 5s
       timeout: 5s
       retries: 5
@@ -100,7 +102,7 @@ services:
     environment:
       SPRING_PROFILES_ACTIVE: test
       CONFIG_SERVER_URL: http://config-server:8888
-      SPRING_DATASOURCE_URL: jdbc:postgresql://ewm-db:5432/ewm
+      SPRING_DATASOURCE_URL: jdbc:postgresql://ewm-db:5432/ewm_user
       SPRING_DATASOURCE_USERNAME: main
       SPRING_DATASOURCE_PASSWORD: main
       SPRING_JPA_HIBERNATE_DDL_AUTO: update
@@ -122,7 +124,7 @@ services:
     environment:
       SPRING_PROFILES_ACTIVE: test
       CONFIG_SERVER_URL: http://config-server:8888
-      SPRING_DATASOURCE_URL: jdbc:postgresql://ewm-db:5432/ewm
+      SPRING_DATASOURCE_URL: jdbc:postgresql://ewm-db:5432/ewm_category
       SPRING_DATASOURCE_USERNAME: main
       SPRING_DATASOURCE_PASSWORD: main
       SPRING_JPA_HIBERNATE_DDL_AUTO: update
@@ -144,7 +146,7 @@ services:
     environment:
       SPRING_PROFILES_ACTIVE: test
       CONFIG_SERVER_URL: http://config-server:8888
-      SPRING_DATASOURCE_URL: jdbc:postgresql://ewm-db:5432/ewm
+      SPRING_DATASOURCE_URL: jdbc:postgresql://ewm-db:5432/ewm_compilation
       SPRING_DATASOURCE_USERNAME: main
       SPRING_DATASOURCE_PASSWORD: main
       SPRING_JPA_HIBERNATE_DDL_AUTO: update
@@ -166,7 +168,7 @@ services:
     environment:
       SPRING_PROFILES_ACTIVE: test
       CONFIG_SERVER_URL: http://config-server:8888
-      SPRING_DATASOURCE_URL: jdbc:postgresql://ewm-db:5432/ewm
+      SPRING_DATASOURCE_URL: jdbc:postgresql://ewm-db:5432/ewm_event
       SPRING_DATASOURCE_USERNAME: main
       SPRING_DATASOURCE_PASSWORD: main
       SPRING_JPA_HIBERNATE_DDL_AUTO: update
@@ -188,7 +190,7 @@ services:
     environment:
       SPRING_PROFILES_ACTIVE: test
       CONFIG_SERVER_URL: http://config-server:8888
-      SPRING_DATASOURCE_URL: jdbc:postgresql://ewm-db:5432/ewm
+      SPRING_DATASOURCE_URL: jdbc:postgresql://ewm-db:5432/ewm_request
       SPRING_DATASOURCE_USERNAME: main
       SPRING_DATASOURCE_PASSWORD: main
       SPRING_JPA_HIBERNATE_DDL_AUTO: update
@@ -210,7 +212,7 @@ services:
     environment:
       SPRING_PROFILES_ACTIVE: test
       CONFIG_SERVER_URL: http://config-server:8888
-      SPRING_DATASOURCE_URL: jdbc:postgresql://ewm-db:5432/ewm
+      SPRING_DATASOURCE_URL: jdbc:postgresql://ewm-db:5432/ewm_review
       SPRING_DATASOURCE_USERNAME: main
       SPRING_DATASOURCE_PASSWORD: main
       SPRING_JPA_HIBERNATE_DDL_AUTO: update

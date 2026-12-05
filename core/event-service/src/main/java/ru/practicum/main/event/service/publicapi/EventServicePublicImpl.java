@@ -1,7 +1,6 @@
 package ru.practicum.main.event.service.publicapi;
 
 import lombok.RequiredArgsConstructor;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -43,34 +42,48 @@ public class EventServicePublicImpl implements EventServicePublic {
             return List.of();
         }
 
-        Map<Long, Event> eventMap = events.stream()
-                .collect(Collectors.toMap(Event::getId, Function.identity()));
-
         List<EventShortDto> shortDtos = eventStatsCollector.getShortDtoListWithStats(events);
 
         if (Boolean.TRUE.equals(params.onlyAvailable())) {
+            Map<Long, Event> eventMap = events.stream()
+                    .collect(Collectors.toMap(Event::getId, Function.identity()));
+
             shortDtos = shortDtos.stream()
                     .filter(dto -> isAvailable(eventMap.get(dto.getId()), dto))
                     .toList();
         }
 
-        EventSort sortType = params.sort();
+        return getPage(sortEvents(shortDtos, params.sort()), params.from(), params.size());
+    }
 
-        switch (sortType) {
-            case EVENT_DATE -> { /*Do nothing*/ }
-            case VIEWS -> shortDtos = shortDtos.stream()
-                    .sorted(Comparator.comparingLong(EventShortDto::getViews).reversed())
-                    .toList();
-            case RATING -> shortDtos = shortDtos.stream()
-                    .sorted(Comparator.comparing(
-                            EventShortDto::getRating,
-                            Comparator.nullsLast(Comparator.naturalOrder())
-                    ).reversed())
-                    .toList();
-            case null, default -> { /*Do nothing*/ }
+    private List<EventShortDto> sortEvents(List<EventShortDto> events, EventSort sort) {
+        if (sort == null) {
+            return events;
         }
 
-        return shortDtos;
+        return switch (sort) {
+            case EVENT_DATE -> events.stream()
+                    .sorted(Comparator
+                            .comparing(EventShortDto::getEventDate, Comparator.nullsLast(Comparator.naturalOrder()))
+                            .thenComparing(EventShortDto::getId, Comparator.nullsLast(Comparator.naturalOrder())))
+                    .toList();
+            case VIEWS -> events.stream()
+                    .sorted(Comparator.comparingLong(
+                            (EventShortDto dto) -> dto.getViews() == null ? 0L : dto.getViews()).reversed())
+                    .toList();
+            case RATING -> events.stream()
+                    .sorted(Comparator.comparing(
+                            EventShortDto::getRating,
+                            Comparator.nullsLast(Comparator.reverseOrder())))
+                    .toList();
+        };
+    }
+
+    private List<EventShortDto> getPage(List<EventShortDto> events, int from, int size) {
+        return events.stream()
+                .skip(from)
+                .limit(size)
+                .toList();
     }
 
     private boolean isAvailable(Event event, EventShortDto dto) {
@@ -103,7 +116,9 @@ public class EventServicePublicImpl implements EventServicePublic {
     }
 
     /**
-     * Retrieves a list of {@link Event} entities from the repository based on the provided public filtering parameters.
+     * Retrieves the full list of {@link Event} entities matching the provided public filters.
+     * Pagination is applied later, after availability filtering and sorting, so that the page
+     * contents do not depend on the order in which the database returned the rows.
      *
      * @param params the {@link EventQueryParams} record containing request filters, pagination options, and sorting strategy
      * @return a {@link List} of filtered {@link Event} entities matching the specified criteria
@@ -117,8 +132,6 @@ public class EventServicePublicImpl implements EventServicePublic {
 
         List<EventState> states = params.states();
 
-        Pageable pageable = PageRequest.of(params.from() / params.size(), params.size());
-
         return eventRepository.findAllWithParams(
                 text,
                 categories,
@@ -128,6 +141,6 @@ public class EventServicePublicImpl implements EventServicePublic {
                 sort,
                 params.users(),
                 states,
-                pageable);
+                Pageable.unpaged());
     }
 }

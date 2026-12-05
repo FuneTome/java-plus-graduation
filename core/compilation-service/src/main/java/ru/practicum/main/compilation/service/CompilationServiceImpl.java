@@ -20,6 +20,10 @@ import ru.practicum.main.exception.NotFoundException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 @AllArgsConstructor
 @Service
@@ -101,11 +105,29 @@ public class CompilationServiceImpl implements CompilationService {
             compilations = compilationRepository.findAllByPinned(pinned, pageable);
         }
 
+        List<Long> eventIds = compilations.stream()
+                .map(Compilation::getEventIds)
+                .filter(Objects::nonNull)
+                .flatMap(List::stream)
+                .distinct()
+                .toList();
+
+        Map<Long, EventShortDto> eventsById = getEventsFromRemote(eventIds).stream()
+                .collect(Collectors.toMap(EventShortDto::getId, Function.identity(), (first, second) -> first));
+
         return compilations.stream()
-                .map(comp -> {
-                    List<EventShortDto> events = getEventsFromRemote(comp.getEventIds());
-                    return mapper.toDto(comp, events);
-                })
+                .map(comp -> mapper.toDto(comp, getCompilationEvents(comp.getEventIds(), eventsById)))
+                .toList();
+    }
+
+    private List<EventShortDto> getCompilationEvents(List<Long> eventIds, Map<Long, EventShortDto> eventsById) {
+        if (CollectionUtils.isEmpty(eventIds)) {
+            return new ArrayList<>();
+        }
+
+        return eventIds.stream()
+                .map(eventsById::get)
+                .filter(Objects::nonNull)
                 .toList();
     }
 

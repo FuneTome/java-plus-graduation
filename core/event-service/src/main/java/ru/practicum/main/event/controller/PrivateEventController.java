@@ -54,6 +54,6 @@ public class PrivateEventController {
 
     @PatchMapping("/{eventId}/requests")
     public EventRequestStatusUpdateResult changeRequestsStatus(@PathVariable @Positive Long userId, @PathVariable @Positive Long eventId, @RequestBody EventRequestStatusUpdateRequest request) {
-        return eventServicePrivate.changeRequestsStatus(userId, eventId, request);
+        return eventServicePrivate.changeRequestsStatus(new ChangeRequestsStatusCommand(userId, eventId, request));
     }
 }
