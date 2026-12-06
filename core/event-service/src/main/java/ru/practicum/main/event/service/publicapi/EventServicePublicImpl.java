@@ -1,6 +1,7 @@
 package ru.practicum.main.event.service.publicapi;
 
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -17,6 +18,7 @@ import ru.practicum.main.exception.NotFoundException;
 import ru.practicum.stats.client.StatsClient;
 import ru.practicum.stats.dto.EndpointHitDto;
 
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -36,7 +38,27 @@ public class EventServicePublicImpl implements EventServicePublic {
 
     @Override
     public List<EventShortDto> getAllWithParams(EventQueryParams params) {
-        List<Event> events = getEventsWithParamsFromRepository(params);
+        if (canUseDatabasePagination(params)) {
+            return getDatabasePage(params);
+        }
+
+        List<EventShortDto> shortDtos = getFilteredAndSortedSelection(params);
+
+        return getPage(shortDtos, params.from(), params.size());
+    }
+
+    private List<EventShortDto> getDatabasePage(EventQueryParams params) {
+        List<Event> events = getEventsPageFromRepository(params);
+
+        if (events.isEmpty()) {
+            return List.of();
+        }
+
+        return eventStatsCollector.getShortDtoListWithStats(events);
+    }
+
+    private List<EventShortDto> getFilteredAndSortedSelection(EventQueryParams params) {
+        List<Event> events = getEventsWithParamsFromRepository(params, Pageable.unpaged());
 
         if (events.isEmpty()) {
             return List.of();
@@ -53,7 +75,51 @@ public class EventServicePublicImpl implements EventServicePublic {
                     .toList();
         }
 
-        return getPage(sortEvents(shortDtos, params.sort()), params.from(), params.size());
+        return sortEvents(shortDtos, params.sort());
+    }
+
+    /**
+     * Pagination can be delegated to the database only when no in-memory post-processing is required.
+     * Availability filtering and sorting by views or rating are calculated outside of the database,
+     * so for those modes the full selection still has to be loaded before the page is cut.
+     *
+     * @param params the {@link EventQueryParams} record containing request filters and sorting strategy
+     * @return {@code true} if the database can select the requested page with an exact offset
+     */
+    private boolean canUseDatabasePagination(EventQueryParams params) {
+        if (Boolean.TRUE.equals(params.onlyAvailable())) {
+            return false;
+        }
+
+        return params.sort() != EventSort.VIEWS && params.sort() != EventSort.RATING;
+    }
+
+    /**
+     * Loads the exact {@code from}-{@code size} window from the database. Spring Data pagination
+     * is page-based, so when {@code from} is not a multiple of {@code size} the covering pages are
+     * fetched and the leading remainder is skipped in memory.
+     *
+     * @param params the {@link EventQueryParams} record containing pagination options
+     * @return the {@link Event} entities of the requested page
+     */
+    private List<Event> getEventsPageFromRepository(EventQueryParams params) {
+        int pageNumber = params.from() / params.size();
+        int pageOffset = params.from() % params.size();
+
+        Pageable pageable = PageRequest.of(pageNumber, params.size());
+        List<Event> events = new ArrayList<>(getEventsWithParamsFromRepository(params, pageable));
+
+        if (pageOffset == 0) {
+            return events;
+        }
+
+        Pageable nextPageable = PageRequest.of(pageNumber + 1, params.size());
+        events.addAll(getEventsWithParamsFromRepository(params, nextPageable));
+
+        return events.stream()
+                .skip(pageOffset)
+                .limit(params.size())
+                .toList();
     }
 
     private List<EventShortDto> sortEvents(List<EventShortDto> events, EventSort sort) {
@@ -115,15 +181,7 @@ public class EventServicePublicImpl implements EventServicePublic {
                 .build());
     }
 
-    /**
-     * Retrieves the full list of {@link Event} entities matching the provided public filters.
-     * Pagination is applied later, after availability filtering and sorting, so that the page
-     * contents do not depend on the order in which the database returned the rows.
-     *
-     * @param params the {@link EventQueryParams} record containing request filters, pagination options, and sorting strategy
-     * @return a {@link List} of filtered {@link Event} entities matching the specified criteria
-     */
-    private List<Event> getEventsWithParamsFromRepository(EventQueryParams params) {
+    private List<Event> getEventsWithParamsFromRepository(EventQueryParams params, Pageable pageable) {
         String text = (params.text() == null || params.text().isBlank()) ? null : params.text().toLowerCase();
 
         List<Long> categories = CollectionUtils.isEmpty(params.categories()) ? null : params.categories();
@@ -141,6 +199,6 @@ public class EventServicePublicImpl implements EventServicePublic {
                 sort,
                 params.users(),
                 states,
-                Pageable.unpaged());
+                pageable);
     }
 }

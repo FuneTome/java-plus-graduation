@@ -38,3 +38,26 @@
 
 Gateway доступен на `http://localhost:8080`. Eureka — `http://localhost:8761`,
 Config Server — `http://localhost:8888`.
+
+## Сборка и запуск
+
+Требования: JDK 21, Maven 3.9+ и Docker с Docker Compose.
+
+Из корня проекта соберите JAR-файлы всех модулей:
+
+```bash
+mvn clean package -DskipTests
+```
+
+Docker-образы сервисов собираются из `target/*.jar`, поэтому сборка нужна до запуска
+Compose. Затем поднимите стек:
+
+```bash
+docker compose up -d --build
+```
+
+Остановить и удалить контейнеры:
+
+```bash
+docker compose down
+```

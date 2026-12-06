@@ -13,6 +13,7 @@ import ru.practicum.main.compilation.dto.CompilationMapper;
 import ru.practicum.main.compilation.dto.NewCompilationDto;
 import ru.practicum.main.compilation.dto.UpdateCompilationRequest;
 import ru.practicum.main.compilation.model.Compilation;
+import ru.practicum.main.compilation.repository.CompilationEventId;
 import ru.practicum.main.compilation.repository.CompilationRepository;
 import ru.practicum.main.exception.ConflictException;
 import ru.practicum.main.exception.NotFoundException;
@@ -105,9 +106,13 @@ public class CompilationServiceImpl implements CompilationService {
             compilations = compilationRepository.findAllByPinned(pinned, pageable);
         }
 
-        List<Long> eventIds = compilations.stream()
-                .map(Compilation::getEventIds)
-                .filter(Objects::nonNull)
+        List<Long> compilationIds = compilations.stream()
+                .map(Compilation::getId)
+                .toList();
+
+        Map<Long, List<Long>> eventIdsByCompilation = getEventIdsByCompilation(compilationIds);
+
+        List<Long> eventIds = eventIdsByCompilation.values().stream()
                 .flatMap(List::stream)
                 .distinct()
                 .toList();
@@ -116,8 +121,20 @@ public class CompilationServiceImpl implements CompilationService {
                 .collect(Collectors.toMap(EventShortDto::getId, Function.identity(), (first, second) -> first));
 
         return compilations.stream()
-                .map(comp -> mapper.toDto(comp, getCompilationEvents(comp.getEventIds(), eventsById)))
+                .map(comp -> mapper.toDto(comp, getCompilationEvents(
+                        eventIdsByCompilation.getOrDefault(comp.getId(), Collections.emptyList()), eventsById)))
                 .toList();
+    }
+
+    private Map<Long, List<Long>> getEventIdsByCompilation(List<Long> compilationIds) {
+        if (CollectionUtils.isEmpty(compilationIds)) {
+            return Collections.emptyMap();
+        }
+
+        return compilationRepository.findEventIdsByCompilationIds(compilationIds).stream()
+                .collect(Collectors.groupingBy(
+                        CompilationEventId::compilationId,
+                        Collectors.mapping(CompilationEventId::eventId, Collectors.toList())));
     }
 
     private List<EventShortDto> getCompilationEvents(List<Long> eventIds, Map<Long, EventShortDto> eventsById) {

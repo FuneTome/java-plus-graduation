@@ -15,6 +15,7 @@ import ru.practicum.main.event.service.EventStatsCollector;
 import ru.practicum.stats.client.StatsClient;
 
 import java.time.LocalDateTime;
+import java.util.Comparator;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -36,7 +37,7 @@ class EventServicePublicImplTest {
     private EventServicePublicImpl eventServicePublic;
 
     @Test
-    void getAllWithParamsShouldUseFromAsExactOffsetAcrossPages() {
+    void getAllWithParamsShouldUseDatabasePaginationWithExactFrom() {
         LocalDateTime start = LocalDateTime.of(2026, 1, 1, 12, 0);
 
         List<Event> events = List.of(
@@ -46,14 +47,20 @@ class EventServicePublicImplTest {
                 event(2L, start.plusDays(1), 0),
                 event(4L, start.plusDays(3), 0)
         );
-        List<EventShortDto> shortDtos = events.stream()
-                .map(event -> shortDto(event, 0L, 0L))
+        List<Event> sortedEvents = events.stream()
+                .sorted(Comparator.comparing(Event::getEventDate).thenComparing(Event::getId))
                 .toList();
 
         when(eventRepository.findAllWithParams(
                 any(), any(), any(), any(), any(), any(), any(), any(), any(Pageable.class)))
-                .thenReturn(events);
-        when(eventStatsCollector.getShortDtoListWithStats(events)).thenReturn(shortDtos);
+                .thenAnswer(invocation -> getPage(sortedEvents, invocation.getArgument(8, Pageable.class)));
+        when(eventStatsCollector.getShortDtoListWithStats(any()))
+                .thenAnswer(invocation -> {
+                    List<Event> pageEvents = invocation.getArgument(0);
+                    return pageEvents.stream()
+                            .map(event -> shortDto(event, 0L, 0L))
+                            .toList();
+                });
 
         List<EventShortDto> firstPage = eventServicePublic.getAllWithParams(
                 EventQueryParams.ofPublic(null, null, null, start, null, false,
@@ -98,6 +105,18 @@ class EventServicePublicImplTest {
 
         assertThat(result.stream().map(EventShortDto::getId).toList())
                 .containsExactly(4L, 2L);
+    }
+
+    private List<Event> getPage(List<Event> events, Pageable pageable) {
+        int pageStart = (int) pageable.getOffset();
+
+        if (pageStart >= events.size()) {
+            return List.of();
+        }
+
+        int pageEnd = Math.min(pageStart + pageable.getPageSize(), events.size());
+
+        return events.subList(pageStart, pageEnd);
     }
 
     private Event event(Long id, LocalDateTime eventDate, int participantLimit) {
