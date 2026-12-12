@@ -2,10 +2,46 @@ spring:
   cloud:
     gateway:
       routes:
-        - id: main-service
-          uri: lb://main-service
+        - id: user-service
+          uri: lb://user-service
           predicates:
-            - Path=/admin/**,/users/**,/categories/**,/events/**,/compilations/**
+            - Path=/admin/users/**
+        - id: request-service
+          uri: lb://request-service
+          predicates:
+            - Path=/users/*/requests/**
+        - id: event-service-private
+          uri: lb://event-service
+          predicates:
+            - Path=/users/**
+        - id: category-service-admin
+          uri: lb://category-service
+          predicates:
+            - Path=/admin/categories/**
+        - id: category-service-public
+          uri: lb://category-service
+          predicates:
+            - Path=/categories/**
+        - id: compilation-service-admin
+          uri: lb://compilation-service
+          predicates:
+            - Path=/admin/compilations/**
+        - id: compilation-service-public
+          uri: lb://compilation-service
+          predicates:
+            - Path=/compilations/**
+        - id: event-service-admin
+          uri: lb://event-service
+          predicates:
+            - Path=/admin/events/**
+        - id: event-service-public
+          uri: lb://event-service
+          predicates:
+            - Path=/events/**
+        - id: review-service
+          uri: lb://review-service
+          predicates:
+            - Path=/rating/**
 
 server:
   port: 8080
