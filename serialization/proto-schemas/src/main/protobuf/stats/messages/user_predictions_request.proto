@@ -1,0 +1,11 @@
+syntax = "proto3";
+
+package stats.message;
+
+option java_package = "ru.practicum.ewm.stats.proto";
+option java_multiple_files = true;
+
+message UserRecommendationsRequestProto {
+  int64 user_id = 1;
+  sint32 max_results = 2;
+}

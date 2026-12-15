@@ -14,9 +14,8 @@ import ru.practicum.main.event.dto.EventSort;
 import ru.practicum.main.event.model.Event;
 import ru.practicum.main.event.repository.EventRepository;
 import ru.practicum.main.event.service.EventStatsCollector;
+import ru.practicum.main.event.stats.EventInteractionService;
 import ru.practicum.main.exception.NotFoundException;
-import ru.practicum.stats.client.StatsClient;
-import ru.practicum.stats.dto.EndpointHitDto;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -25,16 +24,13 @@ import java.util.Map;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
-import static java.time.LocalDateTime.now;
-
 @RequiredArgsConstructor
 @Service
 @Transactional(readOnly = true)
 public class EventServicePublicImpl implements EventServicePublic {
     private final EventRepository eventRepository;
-    private final StatsClient statsRepository;
-
     private final EventStatsCollector eventStatsCollector;
+    private final EventInteractionService eventInteractionService;
 
     @Override
     public List<EventShortDto> getAllWithParams(EventQueryParams params) {
@@ -80,11 +76,8 @@ public class EventServicePublicImpl implements EventServicePublic {
 
     /**
      * Pagination can be delegated to the database only when no in-memory post-processing is required.
-     * Availability filtering and sorting by views or rating are calculated outside of the database,
+     * Availability filtering and sorting by rating are calculated outside of the database,
      * so for those modes the full selection still has to be loaded before the page is cut.
-     *
-     * @param params the {@link EventQueryParams} record containing request filters and sorting strategy
-     * @return {@code true} if the database can select the requested page with an exact offset
      */
     private boolean canUseDatabasePagination(EventQueryParams params) {
         if (Boolean.TRUE.equals(params.onlyAvailable())) {
@@ -98,9 +91,6 @@ public class EventServicePublicImpl implements EventServicePublic {
      * Loads the exact {@code from}-{@code size} window from the database. Spring Data pagination
      * is page-based, so when {@code from} is not a multiple of {@code size} the covering pages are
      * fetched and the leading remainder is skipped in memory.
-     *
-     * @param params the {@link EventQueryParams} record containing pagination options
-     * @return the {@link Event} entities of the requested page
      */
     private List<Event> getEventsPageFromRepository(EventQueryParams params) {
         int pageNumber = params.from() / params.size();
@@ -133,14 +123,11 @@ public class EventServicePublicImpl implements EventServicePublic {
                             .comparing(EventShortDto::getEventDate, Comparator.nullsLast(Comparator.naturalOrder()))
                             .thenComparing(EventShortDto::getId, Comparator.nullsLast(Comparator.naturalOrder())))
                     .toList();
-            case VIEWS -> events.stream()
-                    .sorted(Comparator.comparingLong(
-                            (EventShortDto dto) -> dto.getViews() == null ? 0L : dto.getViews()).reversed())
-                    .toList();
-            case RATING -> events.stream()
+            case VIEWS, RATING -> events.stream()
                     .sorted(Comparator.comparing(
                             EventShortDto::getRating,
-                            Comparator.nullsLast(Comparator.reverseOrder())))
+                            Comparator.nullsLast(Comparator.reverseOrder()))
+                            .thenComparing(EventShortDto::getId, Comparator.nullsLast(Comparator.naturalOrder())))
                     .toList();
         };
     }
@@ -162,32 +149,24 @@ public class EventServicePublicImpl implements EventServicePublic {
     }
 
     @Override
-    public EventFullDto getEventFullInformation(Long id) {
+    public EventFullDto getEventFullInformation(Long id, Long userId) {
         Event event = eventRepository.findByIdAndState(id, EventState.PUBLISHED)
                 .orElseThrow(() -> new NotFoundException(String.format("Event with id = %d was not found", id)));
 
-        List<Event> events = List.of(event);
+        EventFullDto result = eventStatsCollector.getFullDtoListWithStats(List.of(event)).getFirst();
 
-        return eventStatsCollector.getFullDtoListWithStats(events).getFirst();
-    }
+        // X-EWM-USER-ID means authorized event view; record local VIEW and send action to Collector.
+        if (userId != null && userId > 0) {
+            eventInteractionService.recordView(userId, id);
+        }
 
-    @Override
-    public void hitStat(String uri, String ip) {
-        statsRepository.hit(EndpointHitDto.builder()
-                .app("main-service")
-                .ip(ip)
-                .uri(uri)
-                .timestamp(now())
-                .build());
+        return result;
     }
 
     private List<Event> getEventsWithParamsFromRepository(EventQueryParams params, Pageable pageable) {
         String text = (params.text() == null || params.text().isBlank()) ? null : params.text().toLowerCase();
-
         List<Long> categories = CollectionUtils.isEmpty(params.categories()) ? null : params.categories();
-
         String sort = (params.sort() != null) ? params.sort().name() : null;
-
         List<EventState> states = params.states();
 
         return eventRepository.findAllWithParams(

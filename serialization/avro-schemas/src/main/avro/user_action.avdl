@@ -1,0 +1,22 @@
+@namespace("ru.practicum.ewm.stats.avro")
+protocol UserActionsProtocol {
+
+    /**
+     * Тип действия пользователя с мероприятием.
+     */
+    enum ActionTypeAvro {
+        VIEW,
+        REGISTER,
+        LIKE
+    }
+
+    /**
+     * Действие пользователя с мероприятием.
+     */
+    record UserActionAvro {
+        long userId;
+        long eventId;
+        ActionTypeAvro actionType;
+        timestamp_ms timestamp;
+    }
+}

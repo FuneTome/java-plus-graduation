@@ -1,0 +1,21 @@
+syntax = "proto3";
+
+package stats.service.dashboard;
+
+option java_package = "ru.practicum.ewm.stats.proto";
+
+import "stats/messages/user_predictions_request.proto";
+import "stats/messages/similar_events_request.proto";
+import "stats/messages/interactions_count_request.proto";
+import "stats/messages/recommended_event.proto";
+
+service RecommendationsController {
+  rpc GetRecommendationsForUser(stats.message.UserRecommendationsRequestProto)
+      returns (stream stats.message.RecommendedEventProto);
+
+  rpc GetSimilarEvents(stats.message.SimilarEventsRequestProto)
+      returns (stream stats.message.RecommendedEventProto);
+
+  rpc GetInteractionsCount(stats.message.InteractionsCountRequestProto)
+      returns (stream stats.message.RecommendedEventProto);
+}

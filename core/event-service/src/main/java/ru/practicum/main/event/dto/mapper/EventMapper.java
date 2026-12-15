@@ -35,14 +35,14 @@ public interface EventMapper {
     @Mapping(target = "initiator", source = "initiatorDto")
     @Mapping(target = "rating", source = "rating")
     EventFullDto toFullDto(Event event, CategoryDto categoryDto, UserShortDto initiatorDto,
-                           Long views, Long confirmedRequests, Double rating);
+                           Long confirmedRequests, Double rating);
 
     @Mapping(target = "id", source = "event.id")
     @Mapping(target = "category", source = "categoryDto")
     @Mapping(target = "initiator", source = "initiatorDto")
     @Mapping(target = "rating", source = "rating")
     EventShortDto toShortDto(Event event, CategoryDto categoryDto, UserShortDto initiatorDto,
-                             Long views, Long confirmedRequests, Double rating);
+                             Long confirmedRequests, Double rating);
 
     @BeanMapping(nullValuePropertyMappingStrategy = NullValuePropertyMappingStrategy.IGNORE)
     @Mapping(target = "id", ignore = true)

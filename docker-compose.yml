@@ -1,36 +1,29 @@
 services:
-  stats-db:
-    image: postgres:16.1
-    container_name: ewm-stats-db
+  kafka:
+    image: confluentinc/confluent-local:7.4.3
+    hostname: kafka
+    container_name: kafka
     ports:
-      - "5433:5432"
+      - "9092:9092"
+      - "9101:9101"
+    restart: unless-stopped
     environment:
-      POSTGRES_DB: stats
-      POSTGRES_USER: stats
-      POSTGRES_PASSWORD: stats
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U stats -d stats"]
-      interval: 5s
-      timeout: 5s
-      retries: 5
+      KAFKA_NODE_ID: 1
+      KAFKA_ADVERTISED_LISTENERS: 'PLAINTEXT://kafka:29092,PLAINTEXT_HOST://localhost:9092'
+      KAFKA_JMX_PORT: 9101
+      KAFKA_JMX_HOSTNAME: localhost
+      KAFKA_PROCESS_ROLES: 'broker,controller'
+      KAFKA_CONTROLLER_QUORUM_VOTERS: '1@kafka:29093'
+      KAFKA_LISTENERS: 'PLAINTEXT://kafka:29092,CONTROLLER://kafka:29093,PLAINTEXT_HOST://0.0.0.0:9092'
+      CLUSTER_ID: 'K0EA9p0yEe6MkAAAAkKsEg'
 
-  stats-server:
-    build: ./stats/stats-server
-    container_name: ewm-stats-server
+  kafka-init-topics:
+    image: confluentinc/confluent-local:7.4.3
+    container_name: kafka-init-topics
     depends_on:
-      stats-db:
-        condition: service_healthy
-      config-server:
-        condition: service_healthy
-    environment:
-      SPRING_PROFILES_ACTIVE: test
-      CONFIG_SERVER_URL: http://config-server:8888
-      SPRING_DATASOURCE_URL: jdbc:postgresql://stats-db:5432/stats
-      SPRING_DATASOURCE_USERNAME: stats
-      SPRING_DATASOURCE_PASSWORD: stats
-      SPRING_JPA_HIBERNATE_DDL_AUTO: update
-      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://discovery-server:8761/eureka/
-      EUREKA_INSTANCE_PREFER_IP_ADDRESS: "true"
+      - kafka
+    command: "bash -c 'kafka-topics --create --topic stats.user-actions.v1 --partitions 1 --replication-factor 1 --if-not-exists --bootstrap-server kafka:29092 && kafka-topics --create --topic stats.events-similarity.v1 --partitions 1 --replication-factor 1 --if-not-exists --bootstrap-server kafka:29092'"
+    init: true
 
   ewm-db:
     image: postgres:16.1
@@ -87,6 +80,69 @@ services:
       EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://discovery-server:8761/eureka/
       EUREKA_INSTANCE_PREFER_IP_ADDRESS: "true"
 
+  collector:
+    build: ./stats/collector
+    container_name: ewm-collector
+    depends_on:
+      kafka:
+        condition: service_started
+      kafka-init-topics:
+        condition: service_completed_successfully
+      discovery-server:
+        condition: service_started
+      config-server:
+        condition: service_healthy
+    environment:
+      SPRING_PROFILES_ACTIVE: test
+      CONFIG_SERVER_URL: http://config-server:8888
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://discovery-server:8761/eureka/
+      EUREKA_INSTANCE_PREFER_IP_ADDRESS: "true"
+
+  aggregator:
+    build: ./stats/aggregator
+    container_name: ewm-aggregator
+    depends_on:
+      kafka:
+        condition: service_started
+      kafka-init-topics:
+        condition: service_completed_successfully
+      discovery-server:
+        condition: service_started
+      config-server:
+        condition: service_healthy
+    environment:
+      SPRING_PROFILES_ACTIVE: test
+      CONFIG_SERVER_URL: http://config-server:8888
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://discovery-server:8761/eureka/
+      EUREKA_INSTANCE_PREFER_IP_ADDRESS: "true"
+
+  analyzer:
+    build: ./stats/analyzer
+    container_name: ewm-analyzer
+    depends_on:
+      ewm-db:
+        condition: service_healthy
+      kafka:
+        condition: service_started
+      kafka-init-topics:
+        condition: service_completed_successfully
+      discovery-server:
+        condition: service_started
+      config-server:
+        condition: service_healthy
+    environment:
+      SPRING_PROFILES_ACTIVE: test
+      CONFIG_SERVER_URL: http://config-server:8888
+      SPRING_DATASOURCE_URL: jdbc:postgresql://ewm-db:5432/ewm_analyzer
+      SPRING_DATASOURCE_USERNAME: main
+      SPRING_DATASOURCE_PASSWORD: main
+      SPRING_JPA_HIBERNATE_DDL_AUTO: update
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://discovery-server:8761/eureka/
+      EUREKA_INSTANCE_PREFER_IP_ADDRESS: "true"
+
   user-service:
     build: ./core/user-service
     container_name: ewm-user-service
@@ -97,8 +153,6 @@ services:
         condition: service_started
       config-server:
         condition: service_healthy
-      stats-server:
-        condition: service_started
     environment:
       SPRING_PROFILES_ACTIVE: test
       CONFIG_SERVER_URL: http://config-server:8888
@@ -119,8 +173,6 @@ services:
         condition: service_started
       config-server:
         condition: service_healthy
-      stats-server:
-        condition: service_started
     environment:
       SPRING_PROFILES_ACTIVE: test
       CONFIG_SERVER_URL: http://config-server:8888
@@ -141,8 +193,6 @@ services:
         condition: service_started
       config-server:
         condition: service_healthy
-      stats-server:
-        condition: service_started
     environment:
       SPRING_PROFILES_ACTIVE: test
       CONFIG_SERVER_URL: http://config-server:8888
@@ -163,7 +213,9 @@ services:
         condition: service_started
       config-server:
         condition: service_healthy
-      stats-server:
+      collector:
+        condition: service_started
+      analyzer:
         condition: service_started
     environment:
       SPRING_PROFILES_ACTIVE: test
@@ -185,7 +237,7 @@ services:
         condition: service_started
       config-server:
         condition: service_healthy
-      stats-server:
+      collector:
         condition: service_started
     environment:
       SPRING_PROFILES_ACTIVE: test
@@ -207,8 +259,6 @@ services:
         condition: service_started
       config-server:
         condition: service_healthy
-      stats-server:
-        condition: service_started
     environment:
       SPRING_PROFILES_ACTIVE: test
       CONFIG_SERVER_URL: http://config-server:8888
