@@ -1,8 +1,6 @@
 spring:
   application:
     name: analyzer
-  config:
-    import: "optional:configserver:${CONFIG_SERVER_URL:http://localhost:8888}"
   datasource:
     url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/ewm_analyzer}
     username: ${SPRING_DATASOURCE_USERNAME:main}
