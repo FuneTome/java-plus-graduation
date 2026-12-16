@@ -1,6 +1,7 @@
 package ru.practicum.main.event.service.publicapi;
 
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -24,6 +25,7 @@ import java.util.Map;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
+@Slf4j
 @RequiredArgsConstructor
 @Service
 @Transactional(readOnly = true)
@@ -157,7 +159,11 @@ public class EventServicePublicImpl implements EventServicePublic {
 
         // X-EWM-USER-ID means authorized event view; record local VIEW and send action to Collector.
         if (userId != null && userId > 0) {
-            eventInteractionService.recordView(userId, id);
+            try {
+                eventInteractionService.recordView(userId, id);
+            } catch (RuntimeException exception) {
+                log.warn("Failed to record event view userId={}, eventId={}: {}", userId, id, exception.getMessage());
+            }
         }
 
         return result;
