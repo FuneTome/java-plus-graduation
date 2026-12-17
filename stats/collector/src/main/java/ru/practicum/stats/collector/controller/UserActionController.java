@@ -13,6 +13,8 @@ import ru.practicum.ewm.stats.proto.UserActionControllerGrpc;
 import ru.practicum.ewm.stats.proto.UserActionProto;
 import ru.practicum.stats.collector.mapper.UserActionMapper;
 
+import java.util.concurrent.TimeUnit;
+
 @Slf4j
 @GrpcService
 @RequiredArgsConstructor
@@ -23,11 +25,14 @@ public class UserActionController extends UserActionControllerGrpc.UserActionCon
     @Value("${collector.kafka.topic:stats.user-actions.v1}")
     private String topic;
 
+    @Value("${collector.kafka.send-timeout-seconds:5}")
+    private long sendTimeoutSeconds;
+
     @Override
     public void collectUserAction(UserActionProto request, StreamObserver<Empty> responseObserver) {
         try {
             UserActionAvro avro = UserActionMapper.toAvro(request);
-            kafkaTemplate.send(topic, avro.getUserId(), avro);
+            kafkaTemplate.send(topic, avro.getUserId(), avro).get(sendTimeoutSeconds, TimeUnit.SECONDS);
             log.debug("User action sent: userId={}, eventId={}, action={}",
                     avro.getUserId(), avro.getEventId(), avro.getActionType());
 

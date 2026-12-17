@@ -1,4 +1,4 @@
-spring:
+﻿spring:
   application:
     name: analyzer
   datasource:
@@ -17,7 +17,8 @@ spring:
 
 grpc:
   server:
-    port: 9091
+    port: 0
+    reflection-service-enabled: true
 
 analyzer:
   kafka:

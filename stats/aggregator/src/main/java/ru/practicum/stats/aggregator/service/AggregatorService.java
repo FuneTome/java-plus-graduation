@@ -1,6 +1,7 @@
 package ru.practicum.stats.aggregator.service;
 
 import lombok.extern.slf4j.Slf4j;
+import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.kafka.core.KafkaTemplate;
@@ -38,12 +39,11 @@ public class AggregatorService {
     private final Map<Long, Double> totalWeights = new HashMap<>();
     private final Map<Long, Map<Long, Double>> minWeightsSums = new HashMap<>();
 
-    public AggregatorService(
-            KafkaTemplate<String, EventSimilarityAvro> kafkaTemplate,
-            @Value("${aggregator.kafka.topic:stats.events-similarity.v1}") String topic,
-            @Value("${aggregator.weights.view:0.4}") double viewWeight,
-            @Value("${aggregator.weights.register:0.8}") double registerWeight,
-            @Value("${aggregator.weights.like:1.0}") double likeWeight) {
+    public AggregatorService(KafkaTemplate<String, EventSimilarityAvro> kafkaTemplate,
+                             @Value("${aggregator.kafka.topic:stats.events-similarity.v1}") String topic,
+                             @Value("${aggregator.weights.view:0.4}") double viewWeight,
+                             @Value("${aggregator.weights.register:0.8}") double registerWeight,
+                             @Value("${aggregator.weights.like:1.0}") double likeWeight) {
         this.kafkaTemplate = kafkaTemplate;
         this.topic = topic;
         this.viewWeight = viewWeight;
@@ -55,6 +55,21 @@ public class AggregatorService {
             topics = "${aggregator.kafka.source-topic:stats.user-actions.v1}",
             containerFactory = "userActionListenerFactory")
     public void onUserAction(UserActionAvro action) {
+        applyAction(action, false);
+    }
+
+    @KafkaListener(
+            id = "aggregatorStateRecovery",
+            topics = "${aggregator.kafka.source-topic:stats.user-actions.v1}",
+            containerFactory = "userActionRecoveryListenerFactory")
+    public void recoverUserAction(ConsumerRecord<Long, UserActionAvro> record) {
+        if (record == null) {
+            return;
+        }
+        applyAction(record.value(), true);
+    }
+
+    private void applyAction(UserActionAvro action, boolean rebuildOnly) {
         if (action == null || action.getActionType() == null) {
             log.warn("Skipping malformed user action: {}", action);
             return;
@@ -64,21 +79,19 @@ public class AggregatorService {
         long eventId = action.getEventId();
         double weight = weightOf(action.getActionType());
 
-        Map<Long, Double> eventRatings = matrix.computeIfAbsent(eventId, k -> new HashMap<>());
+        Map<Long, Double> eventRatings = matrix.computeIfAbsent(eventId, ignored -> new HashMap<>());
         Double oldWeight = eventRatings.get(userId);
         if (oldWeight == null) {
-            handleNewEvent(userId, eventId, weight, action.getTimestamp());
+            handleNewEvent(userId, eventId, weight, rebuildOnly);
             return;
         }
-
         if (oldWeight >= weight) {
             return;
         }
-
-        handleUpdatedWeight(userId, eventId, oldWeight, weight, action.getTimestamp());
+        handleUpdatedWeight(userId, eventId, oldWeight, weight, rebuildOnly);
     }
 
-    private void handleNewEvent(long userId, long eventId, double weight, Instant timestamp) {
+    private void handleNewEvent(long userId, long eventId, double weight, boolean rebuildOnly) {
         matrix.get(eventId).put(userId, weight);
         totalWeights.merge(eventId, weight, Double::sum);
 
@@ -88,23 +101,22 @@ public class AggregatorService {
             if (otherEventId == eventId) {
                 continue;
             }
-
             Double otherWeight = entry.getValue().get(userId);
             if (otherWeight == null || otherWeight <= 0.0) {
                 continue;
             }
-
-            double delta = Math.min(weight, otherWeight);
-            double minSum = updateMinWeightsSum(eventId, otherEventId, delta);
-            similarities.add(buildSimilarity(eventId, otherEventId, minSum, timestamp));
+            double minSum = updateMinWeightsSum(eventId, otherEventId, Math.min(weight, otherWeight));
+            similarities.add(buildSimilarity(eventId, otherEventId, minSum));
         }
 
-        publish(similarities);
+        if (!rebuildOnly) {
+            publish(similarities);
+        }
     }
 
     private void handleUpdatedWeight(long userId, long eventId,
                                      double oldWeight, double newWeight,
-                                     Instant timestamp) {
+                                     boolean rebuildOnly) {
         matrix.get(eventId).put(userId, newWeight);
         double delta = newWeight - oldWeight;
         totalWeights.merge(eventId, delta, Double::sum);
@@ -115,45 +127,39 @@ public class AggregatorService {
             if (otherEventId == eventId) {
                 continue;
             }
-
             Double otherWeight = entry.getValue().get(userId);
             if (otherWeight == null || otherWeight <= 0.0) {
                 continue;
             }
-
-            double oldMin = Math.min(oldWeight, otherWeight);
-            double newMin = Math.min(newWeight, otherWeight);
-            double minDelta = newMin - oldMin;
+            double minDelta = Math.min(newWeight, otherWeight) - Math.min(oldWeight, otherWeight);
             double minSum = updateMinWeightsSum(eventId, otherEventId, minDelta);
-            similarities.add(buildSimilarity(eventId, otherEventId, minSum, timestamp));
+            similarities.add(buildSimilarity(eventId, otherEventId, minSum));
         }
 
-        publish(similarities);
+        if (!rebuildOnly) {
+            publish(similarities);
+        }
     }
 
     private double updateMinWeightsSum(long eventId, long otherEventId, double delta) {
         long first = Math.min(eventId, otherEventId);
         long second = Math.max(eventId, otherEventId);
-
-        minWeightsSums.computeIfAbsent(first, k -> new HashMap<>());
+        minWeightsSums.computeIfAbsent(first, ignored -> new HashMap<>());
         Map<Long, Double> inner = minWeightsSums.get(first);
         double updated = inner.getOrDefault(second, 0.0) + delta;
         inner.put(second, updated);
         return updated;
     }
 
-    private EventSimilarityAvro buildSimilarity(long eventId, long otherEventId,
-                                               double minSum, Instant timestamp) {
+    private EventSimilarityAvro buildSimilarity(long eventId, long otherEventId, double minSum) {
         long first = Math.min(eventId, otherEventId);
         long second = Math.max(eventId, otherEventId);
-
         double totalFirst = totalWeights.getOrDefault(first, 0.0);
         double totalSecond = totalWeights.getOrDefault(second, 0.0);
         double score = (totalFirst <= 0.0 || totalSecond <= 0.0)
                 ? 0.0
                 : minSum / (Math.sqrt(totalFirst) * Math.sqrt(totalSecond));
 
-        // Tester sets timestamp to Instant.now() when building the message.
         return EventSimilarityAvro.newBuilder()
                 .setEventA(first)
                 .setEventB(second)

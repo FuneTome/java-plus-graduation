@@ -1,6 +1,7 @@
 package ru.practicum.stats.analyzer.service;
 
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import ru.practicum.ewm.stats.avro.ActionTypeAvro;
@@ -100,6 +101,10 @@ public class RecommendationService {
     }
 
     public List<RecommendedEventProto> getRecommendationsForUser(long userId, int maxResults) {
+        if (maxResults <= 0) {
+            return List.of();
+        }
+
         List<UserInteraction> recent = findRecentUserInteractions(userId, maxResults);
         List<Long> baseEventIds = recent.stream()
                 .map(UserInteraction::getEventId)
@@ -177,36 +182,76 @@ public class RecommendationService {
     }
 
     private List<UserInteraction> findRecentUserInteractions(long userId, int limit) {
-        return interactionRepository.findByUserId(userId).stream()
-                .limit(limit)
-                .collect(Collectors.toList());
+        if (limit <= 0) {
+            return List.of();
+        }
+        return interactionRepository.findByUserIdOrderByTimestampDesc(userId, PageRequest.of(0, limit));
     }
 
     private List<EventSimilarity> findInteractedSiblings(long eventId, long userId, int limit) {
-        return similarityRepository.findByEventAOrEventB(eventId, eventId).stream()
+        if (limit <= 0) {
+            return List.of();
+        }
+
+        List<EventSimilarity> candidates = similarityRepository.findByEventAOrEventB(eventId, eventId).stream()
                 .filter(sim -> similarTo(sim, eventId))
-                .filter(sim -> hasInteractionsWith(sim, userId))
+                .collect(Collectors.toList());
+        if (candidates.isEmpty()) {
+            return List.of();
+        }
+
+        Set<Long> candidateEventIds = candidates.stream()
+                .map(sim -> opposite(sim, eventId))
+                .collect(Collectors.toSet());
+        Set<Long> interactedEventIds = interactionRepository.findByUserIdAndEventIdIn(userId, candidateEventIds).stream()
+                .map(UserInteraction::getEventId)
+                .collect(Collectors.toSet());
+
+        return candidates.stream()
+                .filter(sim -> interactedEventIds.contains(opposite(sim, eventId)))
                 .sorted(Comparator.comparingDouble(EventSimilarity::getScore).reversed())
                 .limit(limit)
                 .collect(Collectors.toList());
     }
 
     private List<EventSimilarity> findNotInteractedSiblings(List<Long> baseEventIds, long userId, int limit) {
-        if (baseEventIds == null || baseEventIds.isEmpty()) {
+        if (baseEventIds == null || baseEventIds.isEmpty() || limit <= 0) {
             return List.of();
         }
+
         Set<Long> base = new HashSet<>(baseEventIds);
-        return similarityRepository.findByEventAInOrEventBIn(base, base).stream()
+        List<EventSimilarity> candidates = similarityRepository.findByEventAInOrEventBIn(base, base).stream()
                 .filter(sim -> containsIn(sim, base))
-                .filter(sim -> !hasInteractionsWith(sim, userId))
+                .collect(Collectors.toList());
+        if (candidates.isEmpty()) {
+            return List.of();
+        }
+
+        Set<Long> candidateEventIds = candidates.stream()
+                .map(sim -> oppositeCandidate(sim, base))
+                .collect(Collectors.toSet());
+        Set<Long> interactedEventIds = interactionRepository.findByUserIdAndEventIdIn(userId, candidateEventIds).stream()
+                .map(UserInteraction::getEventId)
+                .collect(Collectors.toSet());
+
+        return candidates.stream()
+                .filter(sim -> !interactedEventIds.contains(oppositeCandidate(sim, base)))
                 .sorted(Comparator.comparingDouble(EventSimilarity::getScore).reversed())
                 .limit(limit)
                 .collect(Collectors.toList());
     }
 
-    private boolean hasInteractionsWith(EventSimilarity similarity, long userId) {
-        return interactionRepository.existsById(new UserInteractionId(userId, similarity.getEventA()))
-                || interactionRepository.existsById(new UserInteractionId(userId, similarity.getEventB()));
+    private long oppositeCandidate(EventSimilarity similarity, Set<Long> baseEventIds) {
+        boolean aIsBase = baseEventIds.contains(similarity.getEventA());
+        boolean bIsBase = baseEventIds.contains(similarity.getEventB());
+        if (aIsBase && !bIsBase) {
+            return similarity.getEventB();
+        }
+        if (!aIsBase && bIsBase) {
+            return similarity.getEventA();
+        }
+        // Both sides are in the base history; treat either side as a non-recommendable candidate.
+        return similarity.getEventA();
     }
 
     private boolean containsIn(EventSimilarity similarity, Set<Long> eventIds) {
