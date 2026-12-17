@@ -12,6 +12,14 @@ spring:
         show_sql: false
         format_sql: false
 
+grpc:
+  client:
+    collector:
+      address: 'discovery:///collector'
+      enableKeepAlive: true
+      keepAliveWithoutCalls: true
+      negotiationType: plaintext
+
 server:
   port: 0
 

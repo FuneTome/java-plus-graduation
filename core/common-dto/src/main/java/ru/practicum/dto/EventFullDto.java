@@ -36,6 +36,5 @@ public class EventFullDto {
     private Boolean requestModeration;
     private EventState state;
     private Long confirmedRequests;
-    private Long views;
     private Double rating;
 }

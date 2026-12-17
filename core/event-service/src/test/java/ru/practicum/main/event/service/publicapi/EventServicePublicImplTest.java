@@ -12,7 +12,7 @@ import ru.practicum.main.event.dto.EventSort;
 import ru.practicum.main.event.model.Event;
 import ru.practicum.main.event.repository.EventRepository;
 import ru.practicum.main.event.service.EventStatsCollector;
-import ru.practicum.stats.client.StatsClient;
+import ru.practicum.main.event.stats.RecommendationsClient;
 
 import java.time.LocalDateTime;
 import java.util.Comparator;
@@ -28,7 +28,7 @@ class EventServicePublicImplTest {
     private EventRepository eventRepository;
 
     @Mock
-    private StatsClient statsClient;
+    private RecommendationsClient recommendationsClient;
 
     @Mock
     private EventStatsCollector eventStatsCollector;
@@ -58,7 +58,7 @@ class EventServicePublicImplTest {
                 .thenAnswer(invocation -> {
                     List<Event> pageEvents = invocation.getArgument(0);
                     return pageEvents.stream()
-                            .map(event -> shortDto(event, 0L, 0L))
+                            .map(event -> shortDto(event, 0L, 0.0))
                             .toList();
                 });
 
@@ -87,11 +87,11 @@ class EventServicePublicImplTest {
                 event(5L, start.plusDays(4), 3)
         );
         List<EventShortDto> shortDtos = List.of(
-                shortDto(events.get(0), 1L, 100L),
-                shortDto(events.get(1), 99L, 10L),
-                shortDto(events.get(2), 4L, 30L),
-                shortDto(events.get(3), 0L, 20L),
-                shortDto(events.get(4), 3L, 50L)
+                shortDto(events.get(0), 1L, 100.0),
+                shortDto(events.get(1), 99L, 10.0),
+                shortDto(events.get(2), 4L, 30.0),
+                shortDto(events.get(3), 0L, 20.0),
+                shortDto(events.get(4), 3L, 50.0)
         );
 
         when(eventRepository.findAllWithParams(
@@ -101,7 +101,7 @@ class EventServicePublicImplTest {
 
         List<EventShortDto> result = eventServicePublic.getAllWithParams(
                 EventQueryParams.ofPublic(null, null, null, start, null, true,
-                        EventSort.VIEWS, 1, 2));
+                        EventSort.RATING, 1, 2));
 
         assertThat(result.stream().map(EventShortDto::getId).toList())
                 .containsExactly(4L, 2L);
@@ -127,12 +127,12 @@ class EventServicePublicImplTest {
                 .build();
     }
 
-    private EventShortDto shortDto(Event event, Long confirmedRequests, Long views) {
+    private EventShortDto shortDto(Event event, Long confirmedRequests, Double rating) {
         return EventShortDto.builder()
                 .id(event.getId())
                 .eventDate(event.getEventDate())
                 .confirmedRequests(confirmedRequests)
-                .views(views)
+                .rating(rating)
                 .build();
     }
 }
