@@ -54,22 +54,22 @@ public class AggregatorStateRecovery implements ApplicationRunner {
 
     @Override
     public void run(ApplicationArguments args) {
-        long rebuilt = 0;
+        long rebuilt;
         try {
             rebuilt = rebuildFromCommittedOffsets();
         } catch (Exception e) {
-            log.warn("Aggregator state rebuild skipped, starting live consumer anyway: {}", e.toString());
+            throw new IllegalStateException(
+                    "Aggregator state rebuild failed; refusing to start live consumer with incomplete state", e);
         }
 
         log.info("Aggregator state rebuild completed from topic {} ({} records replayed)", sourceTopic, rebuilt);
 
         MessageListenerContainer container = registry.getListenerContainer(LIVE_CONTAINER_ID);
-        if (container != null) {
-            container.start();
-            log.info("Aggregator live consumer started after state rebuild");
-        } else {
-            log.warn("Aggregator live listener container '{}' not found", LIVE_CONTAINER_ID);
+        if (container == null) {
+            throw new IllegalStateException("Aggregator live listener container '" + LIVE_CONTAINER_ID + "' not found");
         }
+        container.start();
+        log.info("Aggregator live consumer started after state rebuild");
     }
 
     private long rebuildFromCommittedOffsets() {
