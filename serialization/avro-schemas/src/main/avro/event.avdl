@@ -1,0 +1,12 @@
+@namespace("ru.practicum.ewm.stats.avro")
+protocol EventProtocol {
+
+    /**
+     * Запись события мероприятия с его категорией.
+     */
+    record EventAvro {
+        long id;
+        long categoryId;
+        timestamp_ms eventDate;
+    }
+}

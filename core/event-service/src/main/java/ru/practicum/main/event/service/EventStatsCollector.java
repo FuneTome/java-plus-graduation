@@ -13,6 +13,4 @@ public interface EventStatsCollector {
     List<EventFullDto> getFullDtoListWithStats(List<Event> events);
 
     Map<Long, Long> getConReqByEventMap(List<Event> events);
-
-    Map<Long, Long> getViewsByEventMap(List<Event> events);
 }

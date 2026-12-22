@@ -26,6 +26,11 @@ public interface RequestClient {
     @GetMapping("/internal/requests/by-ids")
     List<ParticipationRequestDto> getByIds(@RequestParam("ids") List<Long> ids);
 
+    @GetMapping("/internal/requests/exists")
+    boolean existsByParams(@RequestParam("requesterId") Long requesterId,
+                           @RequestParam("eventId") Long eventId,
+                           @RequestParam("status") RequestStatus status);
+
     @PostMapping("/internal/requests/status")
     List<ParticipationRequestDto> updateStatuses(@RequestParam("ids") List<Long> ids,
                                                  @RequestParam("status") RequestStatus status);

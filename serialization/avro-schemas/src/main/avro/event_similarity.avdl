@@ -1,0 +1,16 @@
+@namespace("ru.practicum.ewm.stats.avro")
+protocol EventSimilarityProtocol {
+
+    /**
+     * Мера схожести двух мероприятий.
+     * Значение схожести нормализовано относительно
+     * [0..1], где 1 — полное сходство.
+     * Поле eventA всегда лексикографически меньше поля eventB.
+     */
+    record EventSimilarityAvro {
+        long eventA;
+        long eventB;
+        double score;
+        timestamp_ms timestamp;
+    }
+}

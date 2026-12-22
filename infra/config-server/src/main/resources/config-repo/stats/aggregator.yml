@@ -1,0 +1,33 @@
+spring:
+  application:
+    name: aggregator
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    consumer:
+      auto-offset-reset: earliest
+      enable-auto-commit: false
+      max-poll-records: 1
+
+aggregator:
+  kafka:
+    source-topic: stats.user-actions.v1
+    topic: stats.events-similarity.v1
+    consumer-group: aggregator-user-actions
+  weights:
+    view: 0.4
+    register: 0.8
+    like: 1.0
+
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_CLIENT_SERVICEURL_DEFAULTZONE:http://localhost:8761/eureka/}
+  instance:
+    prefer-ip-address: true
+
+server:
+  port: 0
+
+logging:
+  level:
+    ru.practicum: DEBUG

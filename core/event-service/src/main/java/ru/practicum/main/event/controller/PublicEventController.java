@@ -1,6 +1,5 @@
 package ru.practicum.main.event.controller;
 
-import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.PositiveOrZero;
 import lombok.RequiredArgsConstructor;
@@ -36,8 +35,7 @@ public class PublicEventController {
             @RequestParam(defaultValue = "false") Boolean onlyAvailable,
             @RequestParam(required = false) EventSort sort,
             @RequestParam(defaultValue = "0") @PositiveOrZero(message = "Query parameter \"from\" must be positive or zero") Integer from,
-            @RequestParam(defaultValue = "10") @Positive(message = "Query parameter \"size\" must be positive") Integer size,
-            HttpServletRequest request) {
+            @RequestParam(defaultValue = "10") @Positive(message = "Query parameter \"size\" must be positive") Integer size) {
         if (rangeStart == null) {
             rangeStart = LocalDateTime.now();
         }
@@ -58,17 +56,12 @@ public class PublicEventController {
                 size
         );
 
-        List<EventShortDto> result = eventServicePublic.getAllWithParams(params);
-
-        eventServicePublic.hitStat(request.getRequestURI(), request.getRemoteAddr());
-        return result;
+        return eventServicePublic.getAllWithParams(params);
     }
 
     @GetMapping("/{id}")
-    public EventFullDto getEventFullInformation(@PathVariable @Positive Long id, HttpServletRequest request) {
-        EventFullDto result = eventServicePublic.getEventFullInformation(id);
-
-        eventServicePublic.hitStat(request.getRequestURI(), request.getRemoteAddr());
-        return result;
+    public EventFullDto getEventFullInformation(@PathVariable @Positive Long id,
+                                                @RequestHeader(value = "X-EWM-USER-ID", required = false) Long userId) {
+        return eventServicePublic.getEventFullInformation(id, userId);
     }
 }

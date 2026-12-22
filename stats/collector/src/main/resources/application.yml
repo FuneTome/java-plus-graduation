@@ -1,0 +1,37 @@
+spring:
+  application:
+    name: collector
+  config:
+    import: "optional:configserver:${CONFIG_SERVER_URL:http://localhost:8888}"
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.LongSerializer
+      value-serializer: ru.practicum.kafka.serializer.GeneralAvroSerializer
+      properties:
+        linger.ms: 0
+
+grpc:
+  server:
+    port: 0
+    reflection-service-enabled: true
+
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_CLIENT_SERVICEURL_DEFAULTZONE:http://localhost:8761/eureka/}
+  instance:
+    prefer-ip-address: true
+    metadata-map:
+      gRPC_port: ${grpc.server.port}
+
+collector:
+  kafka:
+    topic: stats.user-actions.v1
+
+server:
+  port: 0
+
+logging:
+  level:
+    ru.practicum: DEBUG
